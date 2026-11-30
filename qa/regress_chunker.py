@@ -80,8 +80,9 @@ def parse_ok(text: str, language: str) -> tuple[bool, str]:
             return True, ""
         return False, "JS/TS 语法都解析不了"
 
-    if language in ("go", "rust"):
-        mod_name = {"go": "tree_sitter_go", "rust": "tree_sitter_rust"}[language]
+    if language in ("go", "rust", "java"):
+        mod_name = {"go": "tree_sitter_go", "rust": "tree_sitter_rust",
+                    "java": "tree_sitter_java"}[language]
         try:
             from tree_sitter import Language, Parser
             mod = __import__(mod_name)
