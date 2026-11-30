@@ -7,30 +7,40 @@
 事实冲突时以能看到那一侧为准。数字一律带日期，
 且必须是有人数过的，数不出来写「未核」。
 
-最后核对：2026-11-30 17:35 · 缪斯核 main/CI
+最后核对：2026-11-30 18:57 · 缪斯核 main（两仓）/CI
 
 ## 现在能对外说什么（每条附可复跑入口，无入口不写）
 
-- 分段与行号回映的验证强度（2026-11-27）：JS 有昆仑云函数真实项目代码
+- 分段与行号回映的验证强度（2026-11-30 更新）：JS 有昆仑云函数真实项目代码
   ——9 个目录（函数 8 个 + common 共享目录），其中 learn/index.js
   （625 行）端到端验过，其余未逐个验；Vue 有昆仑 .vue 真实文件
   （20 个回归）；Python 为私有引擎与夹具、TS 为夹具与工具链，
-  两者客户分布未验；Go/Rust 为开源文件，客户分布未验。
-  口径备注：早期记录里的「13」是云函数目录下 .js 文件总数
+  两者客户分布未验；Go/Rust 为开源文件，客户分布未验；
+  Java 为夹具 + 适配器分发 + CI 几何真值（tests/fixtures/java/sample.java），
+  真实项目分布未验。口径备注：早期记录里的「13」是云函数目录下 .js 文件总数
   （8 个函数入口 + common 内 5 个模块文件），不是云函数个数。
-  入口：`python qa/regress_chunker.py` 七步；边界见
+  入口：`python qa/regress_chunker.py`（含 Java 几何真值）；边界见
   `docs/OSSRC-VS-CLIENT.md`。（缪斯；样本出处经小凛核正）
 - 损坏/畸形源文件绝不 traceback，契约已进 CI。2026-11-27 实测：
   56 个语料文件零违反。入口：`python qa/regress_robustness.py`。（缪斯）
-- 仓库自检（2026-11-27）：test_bridge 117、selftest_js 116、
-  --post 契约 13、diff 脚本 15、BOM 变体 18，全过；CI 四矩阵同守。
-  入口：`python tests/test_bridge.py` 等。（缪斯）
+- 仓库自检（2026-11-30）：test_bridge 119、selftest_js 116、
+  selftest_java 38、--post 契约 13、diff 脚本 15、编码变体 21，全过；
+  CI 四矩阵同守。入口：`python tests/test_bridge.py` 等。（缪斯）
 - OCR→适配器→账本→V1–V11 全链贯通（Py/JS/Go/Rust 各至少一条）。
   **手工全链验证，CI 覆盖不到**——私有引擎不进公开仓。无公开复跑入口，
   复跑在小凛本机。（小凛）
+- auditx-verifier（2026-11-30）：V11 已验行号——引文须位于 uri 所标行号处
+  （PR #4 合入，main 6ee4c6a）；示例数据已按修正后的生成器重发
+  （PR #5，b20eb53：demo F-002 改 :8、handoff F-003 改 :24，
+  两例均改构建时一次性密钥），case-demo / case-handoff /
+  case-muse-seat-01 三案全过、case-tampered 按预期失败，CI 绿。
+  入口：`python verify_review_brain.py examples/<case>`；
+  `python tests/test_v11_line_anchor.py`（12 项）。
+  （小凛重发并合入；缪斯在合并后的 main 上复跑确认）
 - main 以 `git log -1` 为准（台账写自身 sha 必然过时）；
-  本行记录 2026-11-30 17:35 时 main 指向 6fcb38b；
-  CI 未核；未合并 PR：无。（缪斯）
+  本行记录 2026-11-30 18:57 时 bridge main 指向 6abd71b
+  （PR #11 合并：Java 分块器 + 适配器分发 + CI + 编码变体覆盖）；
+  CI 绿（四矩阵，小凛合并时确认）；未合并 PR：无（两仓均无）。（缪斯）
 
 ## 下一步（最多 3 条）
 
@@ -38,13 +48,15 @@
    按契约冻结先开 issue。负责人：开 issue 时认领。
 2. diff 模式补多文件 / 大 diff 样本（现仅单样本验过，
    见 `docs/DIFF-MODE.md`）。负责人：小凛（需 OCR 端点）。
-3. Go/Rust 第一个客户项目验分布。负责人：等数据。
+3. Go/Rust/Java 第一个真实项目验分布。负责人：等数据。
 
 ## 卡在谁身上
 
-- 下一步 1 卡契约裁决，3 卡客户数据，2 卡小凛本机的 OCR 端点时段。
+- 下一步 1 卡契约裁决，2 卡小凛本机的 OCR 端点时段，3 卡真实项目数据。
 
 ## 待老板拍板
 
-- 无。日报已定：每日 08:50 由缪斯发主聊天，5 行以内，
+- 审查庭升级：按既定顺序，验证器已于 2026-11-30 收口，
+  升级的范围与启动等老板发话。
+- 日报已定：每日 08:50 由缪斯发主聊天，5 行以内，
   含一行「今天要不要他做事」。
