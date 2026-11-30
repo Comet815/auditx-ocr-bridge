@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""输入编码/换行变体的验收：六种语言 × {UTF-8 BOM, CRLF, 无尾换行}。
+"""输入编码/换行变体的验收：七种语言 × {UTF-8 BOM, CRLF, 无尾换行}。
 
 为什么要有这个文件
 ------------------
@@ -42,6 +42,7 @@ CASES = [
     ("vue",        "python chunk_vue.py",  "vue/sample.vue"),
     ("go",         "python chunk_go.py",   "go/sample.go"),
     ("rust",       "python chunk_rust.py", "rust/sample.rs"),
+    ("java",       "python chunk_java.py", "java/sample.java"),
 ]
 
 VARIANTS = ("bom", "crlf", "notail")
