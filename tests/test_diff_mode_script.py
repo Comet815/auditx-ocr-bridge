@@ -111,8 +111,8 @@ def as_cmd(py: str, stub: Path) -> str:
     return f'"{py}" "{stub}"'
 
 
-def run_script(ocr_cmd: str, timeout: int = 120):
-    cmd = [sys.executable, str(SCRIPT), "--ocr-cmd", ocr_cmd]
+def run_script(ocr_cmd: str, timeout: int = 120, extra: list[str] | None = None):
+    cmd = [sys.executable, str(SCRIPT), "--ocr-cmd", ocr_cmd] + (extra or [])
     return subprocess.run(cmd, capture_output=True, text=True,
                           encoding="utf-8", errors="replace", timeout=timeout)
 
@@ -199,6 +199,28 @@ def main() -> int:
         r = run_script(as_cmd(py, spaced))
         check("15 路径含空格 → rc=0", r.returncode == 0,
               f"rc={r.returncode} out={(r.stdout + r.stderr).strip()[:300]}")
+
+        # ── 8. 场景开关（2026-11-30 加）：--scenario ───────────────────
+        # 8a 未知场景：用法错误 → rc=2，不能当链路失败（rc=1）
+        r = run_script(as_cmd(py, ok), extra=["--scenario", "bogus"])
+        check("16 未知 --scenario → rc=2（用法错误）", r.returncode == 2,
+              f"rc={r.returncode} out={(r.stdout + r.stderr).strip()[:300]}")
+        # 8b 多文件场景：脚本要真造出三文件仓库并跑完
+        r = run_script(as_cmd(py, ok), extra=["--scenario", "multi"])
+        check("17 --scenario multi 跑到断言 → rc=0",
+              r.returncode == 0 and "multi" in r.stdout,
+              f"rc={r.returncode} out={(r.stdout + r.stderr).strip()[:300]}")
+        # 8c 只删不增：模型 0 条不算链路失败（非强制场景的口径）
+        r = run_script(as_cmd(py, empty), extra=["--scenario", "delete"])
+        check("18 非强制场景 0 条 finding → 仍 rc=0（模型观点≠链路坏）",
+              r.returncode == 0, f"rc={r.returncode} out={(r.stdout + r.stderr).strip()[:300]}")
+        # 8d all：四类全跑，汇总里要点名四个场景
+        r = run_script(as_cmd(py, ok), extra=["--scenario", "all"])
+        out = r.stdout + r.stderr
+        check("19 --scenario all 跑完四类 → rc=0 且汇总含四场景",
+              r.returncode == 0 and all(
+                  s in out for s in ("single", "multi", "large", "delete")),
+              f"rc={r.returncode} out={out.strip()[:400]}")
 
     print(f"\n通过 {len(PASSES)} · 失败 {len(FAILS)}"
           + (f" · 跳过 {len(SKIPS)}" if SKIPS else ""))

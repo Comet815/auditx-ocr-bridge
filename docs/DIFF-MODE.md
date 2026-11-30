@@ -44,12 +44,39 @@ diff 模式的输出**。11-19 的结论可以在「这个版本、这个形状�
 
 ### 仍未证实的（别把上面那条真跑读大）
 
-- 只跑过**一个**坏改动样本（单文件、未提交改动、一处未定义名）。多文件 diff、
-  大 diff、只删不增的 diff、`--from/--to/--commit` 各变体，一次都没跑过。
+- ~~只跑过**一个**坏改动样本~~ → **2026-11-30 已补多文件 / 大 diff / 只删不增**，见下一节。
+  仍没跑过的是 `--from/--to/--commit` 各变体。
 - 只验过 deepseek 一家端点。模型换家，措辞变了，finding 条数可能变 0——
   那时退出码 1 未必是链路坏了，读脚本的错误文案区分。
 - 「diff 审查定位比 scan 更准」是 11-19 的对比结论，这次没有重做对比，
   引用时仍按 11-19 的强度写。
+
+## 2026-11-30 补样：多文件 / 大 diff / 只删不增
+
+11-27 只跑了一个坏改动样本，台账里一直挂着「多文件 diff、大 diff、只删不增一次没跑过」。
+这次把 `qa/regress_diff_mode.py` 改成 `--scenario` 可复跑（`single` / `multi` /
+`large` / `delete` / `all`），四类各真跑一次：
+
+| 场景 | 造法 | 模型 | 结果 |
+|---|---|---|---|
+| `single` | 单文件、一处未定义名（11-27 原样） | deepseek-chat | 1 条，1 条指向改动文件 |
+| `multi` | 三文件各一处未定义名（pricing / auth / report） | deepseek-chat | 3 条，**3 条都指向改动文件** |
+| `large` | 单文件改 `run()` + 追加 40 个辅助函数（数百行、多 hunk） | deepseek-chat | 2 条，2 条指向改动文件 |
+| `delete` | 只删不增：删掉 `req is None` 的参数校验 | deepseek-chat | 1 条，1 条指向改动文件 |
+
+- 环境：本机 Windows、Python 3.15.2、open-code-review v1.14.4 (d4f568f7)、
+  provider `deepseek`（deepseek-chat），2026-11-30 19:0x。
+- 结论：diff 输出的**形状**在四类样本上都能被适配器吃下——多文件时 comments
+  带多个 path，大 diff 时行号仍是仓库真实行号，只删不增的 diff 也有 comments。
+- 口径提醒：这只证明「适配器吃得下」，不证明「模型每次都报得到」。`delete`
+  这类模型本来就可能 0 条，所以脚本对非 `single` 场景只强制链路层
+  （ocr 出 JSON → 适配器吃下 → 校验无问题），内容层只记录条数与命中数。
+  把两者混成一个退出码，下次真坏了反而读不出来。
+
+脚本本体的 CI 覆盖同步扩到 19 项（`tests/test_diff_mode_script.py` 新增
+`--scenario` 的四条：未知场景 rc=2、multi 能跑完、非强制场景 0 条不判失败、
+all 汇总四个场景）。真跑与 CI 的分工不变：CI 锁脚本，真跑锁适配器形状。
+
 
 ## 本轮修掉的三个 Windows 缺陷（实测复现后修，现有测试守）
 
@@ -97,6 +124,7 @@ diff 模式的输出**。11-19 的结论可以在「这个版本、这个形状�
 ```bash
 ocr config   # 或设置 OCR_LLM_URL / OCR_LLM_TOKEN / OCR_LLM_MODEL
 python qa/regress_diff_mode.py            # ocr 在 PATH 时
+python qa/regress_diff_mode.py --scenario all   # 四类样本全跑（多文件/大 diff/只删不增）
 python qa/regress_diff_mode.py --ocr-cmd "C:/Users/me/AppData/Roaming/npm/ocr.cmd"     # Windows 垫片
 python qa/regress_diff_mode.py --ocr-cmd "bun x @alibaba-group/open-code-review"       # 无 node 时
 ```
