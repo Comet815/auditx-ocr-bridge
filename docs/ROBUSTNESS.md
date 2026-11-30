@@ -31,7 +31,7 @@
    崩溃阈值随嵌套形状变（2026-11-27 小凛复核：本仓语料里 go/rs 200 层都崩；
    换成 `map[string]` 链式时 Go 要到约 600 层、Rust 仍是 200 层）。
    所以「200 层」是**语料相关的实测值**，不是保证下限——迭代版没有阈值。
-2. **读文件兜 UnicodeDecodeError**（六个分段器入口各一处）：
+2. **读文件兜 UnicodeDecodeError**（七个分段器入口各一处，含 2026-11-30 加入的 chunk_java）：
    不是合法 UTF-8 → stderr 一句「源文件不是合法的 UTF-8 文本」+ rc=2。
 3. **chunk_big 兜 SyntaxError**：main 里 preamble_end + collect_items
    包一层，语法损坏 → rc=2，与其他语言「先修语法再切」的立场对齐。
