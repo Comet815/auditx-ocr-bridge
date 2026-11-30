@@ -664,6 +664,26 @@ def test_symbol_dispatch(tmp):
     except SystemExit as e:
         check("M9 Rust prelude 算已定义（Option/Vec/String）", False, str(e)[:60])
 
+    # Java 分派（2026-11-30 接缪斯的三件套；缺 java_symbols 同样明确报错）
+    jv = tmp / "x.java"
+    jv.write_text("class A { void run(String s) { System.out.println(s); } }\n",
+                  encoding="utf-8")
+    try:
+        jsyms = A.collect_source_symbols(jv)
+        check("M10 .java 走 java_symbols", {"A", "run"} <= jsyms,
+              str(sorted(jsyms)[:8]))
+    except SystemExit as e:
+        check("M10 .java 走 java_symbols", False, str(e)[:60])
+
+    jv2 = tmp / "lang.java"
+    jv2.write_text("class B { Object f() { return null; } }\n", encoding="utf-8")
+    try:
+        jl = A.collect_source_symbols(jv2)
+        check("M11 java.lang 算已定义（String/System/Object）",
+              {"String", "System", "Object"} <= jl, str(sorted(jl)[:8]))
+    except SystemExit as e:
+        check("M11 java.lang 算已定义（String/System/Object）", False, str(e)[:60])
+
 
 def test_js_trailing_comment(tmp):
     """N：行尾注释不能被当成下一个单元的前导注释（2026-11-27 修）"""

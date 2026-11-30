@@ -367,6 +367,7 @@ JS_SUFFIXES = {".js", ".mjs", ".cjs", ".jsx",
                ".ts", ".tsx", ".mts", ".cts", ".vue"}
 GO_SUFFIXES = {".go"}
 RUST_SUFFIXES = {".rs"}
+JAVA_SUFFIXES = {".java"}
 
 
 def collect_source_symbols(src_path) -> set:
@@ -389,6 +390,8 @@ def collect_source_symbols(src_path) -> set:
         external = ("go_symbols", "collect_go_symbols", ".go")
     elif suffix in RUST_SUFFIXES:
         external = ("rust_symbols", "collect_rust_symbols", ".rs")
+    elif suffix in JAVA_SUFFIXES:
+        external = ("java_symbols", "collect_java_symbols", ".java")
 
     if external:
         mod_name, fn_name, supported = external
@@ -406,7 +409,7 @@ def collect_source_symbols(src_path) -> set:
     raise SystemExit(
         f"--source 不支持的语言：{p.name}（{suffix or '无扩展名'}）。"
         "目前支持 .py（内置）、.js/.mjs/.cjs/.jsx/.ts/.tsx/.mts/.cts/.vue（js_symbols.py）、"
-        ".go（go_symbols.py）、.rs（rust_symbols.py）。"
+        ".go（go_symbols.py）、.rs（rust_symbols.py）、.java（java_symbols.py）。"
     )
 
 
