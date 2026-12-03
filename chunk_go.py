@@ -38,6 +38,8 @@ from pathlib import Path
 import tree_sitter_go as _tsgo
 from tree_sitter import Language, Parser
 
+from token_loss import measure as measure_loss
+
 CHUNKER_NAME = "chunk_go"
 CHUNKER_VERSION = "0.1.0"
 MANIFEST_SCHEMA = "chunk-manifest/2"
@@ -273,9 +275,16 @@ def main(argv=None) -> int:
     if has_error(parse_go(src_text).root_node):
         print("源文件本身解析就有 ERROR 节点，先修语法再切", file=sys.stderr)
         return 2
-    if "package_clause" not in [c.type for c in parse_go(src_text).root_node.children]:
+    parsed = parse_go(src_text)
+    if "package_clause" not in [c.type for c in parsed.root_node.children]:
         print("源文件没有 package 子句，不是完整的 Go 文件", file=sys.stderr)
         return 2
+    # 度量「有多少 token 没进解析树」（chunk-manifest/2 的可选字段，见 token_loss.py）
+    try:
+        token_loss = measure_loss(parsed.root_node, src_text.encode("utf-8"))
+    except Exception as exc:  # ponytail: 失败语义待裁决，先省略字段 + 告警
+        token_loss = None
+        print(f"! token 度量失败，manifest 省略 token_loss：{exc}", file=sys.stderr)
     lines = src_text.splitlines()
     items, pre_end = collect_items(src_text, args.max_lines)
     merged = merge_items(items, args.max_lines)
@@ -331,15 +340,16 @@ def main(argv=None) -> int:
             print(f"   #{b['idx']} {b['symbol']}: {b['error']}", file=sys.stderr)
 
     mp = out / "manifest.json"
-    mp.write_text(json.dumps(
-        {"schema": MANIFEST_SCHEMA,
-         "source": src.name, "source_lines": len(lines),
-         "language": LANGUAGE_NAME,
-         "chunker": {"name": CHUNKER_NAME, "version": CHUNKER_VERSION},
-         "preamble_lines": pre_end, "chunks": manifest,
-         "failed": len(bad),
-         "failed_detail": bad},
-        ensure_ascii=False, indent=2), encoding="utf-8")
+    top = {"schema": MANIFEST_SCHEMA,
+           "source": src.name, "source_lines": len(lines),
+           "language": LANGUAGE_NAME,
+           "chunker": {"name": CHUNKER_NAME, "version": CHUNKER_VERSION},
+           "preamble_lines": pre_end, "chunks": manifest,
+           "failed": len(bad),
+           "failed_detail": bad}
+    if token_loss is not None:
+        top["token_loss"] = token_loss
+    mp.write_text(json.dumps(top, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\nmanifest → {mp}")
     return 0 if not bad else 1
 
