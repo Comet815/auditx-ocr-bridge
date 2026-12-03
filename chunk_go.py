@@ -38,7 +38,7 @@ from pathlib import Path
 import tree_sitter_go as _tsgo
 from tree_sitter import Language, Parser
 
-from token_loss import measure as measure_loss
+from token_loss import UNMEASURED, measure as measure_loss
 
 CHUNKER_NAME = "chunk_go"
 CHUNKER_VERSION = "0.1.0"
@@ -282,9 +282,9 @@ def main(argv=None) -> int:
     # 度量「有多少 token 没进解析树」（chunk-manifest/2 的可选字段，见 token_loss.py）
     try:
         token_loss = measure_loss(parsed.root_node, src_text.encode("utf-8"))
-    except Exception as exc:  # ponytail: 失败语义待裁决，先省略字段 + 告警
-        token_loss = None
-        print(f"! token 度量失败，manifest 省略 token_loss：{exc}", file=sys.stderr)
+    except Exception as exc:  # 显式标未测，不用「省略」冒充没事
+        token_loss = dict(UNMEASURED)
+        print(f"! token 度量失败，manifest 标 state=unmeasured：{exc}", file=sys.stderr)
     lines = src_text.splitlines()
     items, pre_end = collect_items(src_text, args.max_lines)
     merged = merge_items(items, args.max_lines)
@@ -346,9 +346,8 @@ def main(argv=None) -> int:
            "chunker": {"name": CHUNKER_NAME, "version": CHUNKER_VERSION},
            "preamble_lines": pre_end, "chunks": manifest,
            "failed": len(bad),
-           "failed_detail": bad}
-    if token_loss is not None:
-        top["token_loss"] = token_loss
+           "failed_detail": bad,
+           "token_loss": token_loss}
     mp.write_text(json.dumps(top, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\nmanifest → {mp}")
     return 0 if not bad else 1

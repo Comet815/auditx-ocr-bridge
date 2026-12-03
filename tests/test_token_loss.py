@@ -106,6 +106,29 @@ def main() -> int:
         check("11 合法 Go 文件总数 > 0", got["tokens_total"] > 0, f"got={got}")
         check("12 method 字段写的是 uncovered-v1",
               got["method"] == "uncovered-v1", f"got={got}")
+        # 13 是基线等值断言（与缪斯 2026-12-03 对账定的口径）：不套「只升不降」，
+        # 升和降都要红——降到 0 也可能是切词写歪、什么都算覆盖了。
+        # 改这个数必须在 PR 里署名说明为什么。
+        check("14 fixture 基线：210 个 token / 丢失 0（升也红降也红）",
+              got["tokens_total"] == 210 and got["tokens_lost"] == 0,
+              f"基线 210/0，实测 {got['tokens_total']}/{got['tokens_lost']}")
+
+        # ── 4. chunk_go 真跑：manifest 里必须有这个字段（缪斯定的底线）──
+        import json
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            r = subprocess.run(
+                [sys.executable, str(HERE.parent / "chunk_go.py"), str(fixture),
+                 "--out", str(Path(td) / "out"), "--no-git"],
+                capture_output=True, text=True, encoding="utf-8", errors="replace")
+            man = Path(td) / "out" / "manifest.json"
+            field = json.loads(man.read_text(encoding="utf-8")).get("token_loss") \
+                if man.exists() else None
+            check("15 chunk_go 的 manifest 必带 token_loss（缺字段即失败）",
+                  r.returncode == 0 and field is not None
+                  and field.get("state") != "unmeasured",
+                  f"rc={r.returncode} field={field} err={r.stderr.strip()[:200]}")
 
     print(f"\n通过 {len(PASSES)} · 失败 {len(FAILS)}")
     return 1 if FAILS else 0
