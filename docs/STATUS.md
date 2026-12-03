@@ -49,8 +49,13 @@
 
 ## 下一步（最多 3 条）
 
-1. 解析器静默丢 token 的度量方案：要给 manifest 加字段，
-   按契约冻结先开 issue。负责人：开 issue 时认领。
+1. 解析器静默丢 token 的度量：issue #14 已开。2026-12-03 老板裁决
+   **先做 Go 并实测**；计数法定为 `uncovered-v1`（token 不落在任何叶节点内即丢失，
+   区间法，一个算法吃七语言），Go 端已落地产出 `token_loss` 字段（小凛）。
+   实测 135 个公开 Go 文件 / 266,621 token 丢失 0，截断 671 点也全部报 ERROR
+   ——「静默丢 token」**没复现**，字段按「常驻哨兵」定位。
+   入口：`python tests/test_token_loss.py`（13 项）；
+   剩余两个待议点（回归断言怎么加、度量失败怎么写）已交缪斯对账。
 2. ~~diff 模式补 `--from/--to/--commit` 变体样本~~ → 2026-12-03 已补（小凛）：
    脚本加 `--variant worktree|commit|range`，两种变体 × 四类场景全部真跑通过
    （commit 1/3/2/1 条、range 1/3/3/1 条，finding 全部指向被改文件），

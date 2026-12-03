@@ -56,6 +56,11 @@ jobs:
       - name: diff 模式脚本回归（假 ocr）
         run: python tests/test_diff_mode_script.py
 
+      # token 度量（issue #14）：切词口径 + 区间判定 + 真 Go 夹具零丢失。
+      # 这条要是坏了，manifest 会安静地报一个错的 token_loss。
+      - name: token 度量口径
+        run: python tests/test_token_loss.py
+
       # 几何真值：不是"分段器自己说自己对"，而是拿源文件逐字比对 body_start 指向的行。
       # 强制 --max-lines 20 是为了真正走到"类/方法被切开"那条路径——默认 240 行时
       # 小样本只会出 1 块，等于没验到切分。
