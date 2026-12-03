@@ -8,6 +8,7 @@
 且必须是有人数过的，数不出来写「未核」。
 
 最后核对：2026-12-03 10:00 · 缪斯核三仓分支/PR，并记昨晚待入库一条
+（2026-12-03 小凛补：diff 变体真跑 + 脚本自测 22 项，见下一步 2）
 
 ## 现在能对外说什么（每条附可复跑入口，无入口不写）
 
@@ -27,9 +28,9 @@
   （缪斯；样本出处经小凛核正）
 - 损坏/畸形源文件绝不 traceback，契约已进 CI。2026-11-27 实测：
   56 个语料文件零违反。入口：`python qa/regress_robustness.py`。（缪斯）
-- 仓库自检（2026-11-30）：test_bridge 119、selftest_js 116、
-  selftest_java 38、--post 契约 13、diff 脚本 19、编码变体 21，全过；
-  CI 四矩阵同守。入口：`python tests/test_bridge.py` 等。（缪斯）
+- 仓库自检（2026-12-03）：test_bridge 119、selftest_js 116、
+  selftest_java 38、--post 契约 13、diff 脚本 22（2026-12-03 由 19 增至 22）、
+  编码变体 21，全过；CI 四矩阵同守。入口：`python tests/test_bridge.py` 等。（缪斯）
 - OCR→适配器→账本→V1–V11 全链贯通（Py/JS/Go/Rust 各至少一条）。
   **手工全链验证，CI 覆盖不到**——私有引擎不进公开仓。无公开复跑入口，
   复跑在小凛本机。（小凛）
@@ -50,16 +51,18 @@
 
 1. 解析器静默丢 token 的度量方案：要给 manifest 加字段，
    按契约冻结先开 issue。负责人：开 issue 时认领。
-2. diff 模式补 `--from/--to/--commit` 变体样本。四类场景
-   （single/multi/large/delete）已于 2026-11-30 真跑通过
-   （见 `docs/DIFF-MODE.md`），但变体仍没跑过，别读成全验过。
-   负责人：小凛（需 OCR 端点）。
+2. ~~diff 模式补 `--from/--to/--commit` 变体样本~~ → 2026-12-03 已补（小凛）：
+   脚本加 `--variant worktree|commit|range`，两种变体 × 四类场景全部真跑通过
+   （commit 1/3/2/1 条、range 1/3/3/1 条，finding 全部指向被改文件），
+   `single` 两种变体都拿到内容层断言。见 `docs/DIFF-MODE.md`。入口：
+   `python qa/regress_diff_mode.py --scenario all --variant range`。
+   口径：真跑证据仍只有 deepseek 一家端点，换模型要重跑。
 3. Go/Rust 第一个客户项目验分布；Java 客户项目分布
    （公开代码已代偿回归）。负责人：等数据。
 
 ## 卡在谁身上
 
-- 下一步 1 卡契约裁决，2 卡小凛本机的 OCR 端点时段，3 卡客户数据。
+- 下一步 1 卡契约裁决，2 已交（2026-12-03），3 卡客户数据。
 - 昨晚（2026-12-02）Joe 与小凛共同完成一段工作，成果尚未入库：
   2026-12-03 缪斯核 GitHub 三仓（bridge / verifier / core）
   全部分支与开放 PR，均无该段记录；内容与入库待小凛补记推送。

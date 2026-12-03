@@ -45,7 +45,7 @@ diff 模式的输出**。11-19 的结论可以在「这个版本、这个形状�
 ### 仍未证实的（别把上面那条真跑读大）
 
 - ~~只跑过**一个**坏改动样本~~ → **2026-11-30 已补多文件 / 大 diff / 只删不增**，见下一节。
-  仍没跑过的是 `--from/--to/--commit` 各变体。
+  ~~仍没跑过的是 `--from/--to/--commit` 各变体~~ → **2026-12-02 变体也补了**，见再下一节。
 - 只验过 deepseek 一家端点。模型换家，措辞变了，finding 条数可能变 0——
   那时退出码 1 未必是链路坏了，读脚本的错误文案区分。
 - 「diff 审查定位比 scan 更准」是 11-19 的对比结论，这次没有重做对比，
@@ -76,6 +76,30 @@ diff 模式的输出**。11-19 的结论可以在「这个版本、这个形状�
 脚本本体的 CI 覆盖同步扩到 19 项（`tests/test_diff_mode_script.py` 新增
 `--scenario` 的四条：未知场景 rc=2、multi 能跑完、非强制场景 0 条不判失败、
 all 汇总四个场景）。真跑与 CI 的分工不变：CI 锁脚本，真跑锁适配器形状。
+
+## 2026-12-02 补变体：`--commit` 与 `--from/--to`
+
+11-30 那轮只跑了工作区（`ocr review` 不带范围参数）。CLI 另两种取 diff 的方式
+一次没验：`--commit <sha>`（审一个已提交的提交）、`--from <base> --to <head>`（审区间）。
+这次给脚本加 `--variant worktree|commit|range`（默认 worktree，行为不变），两种变体各真跑一遍：
+
+| 变体 | 场景 | 模型 | 结果 |
+|---|---|---|---|
+| `commit`（`--commit <sha>`） | single / multi / large / delete | deepseek-chat | 1 / 3 / 2 / 1 条，全部指向被改文件 |
+| `range`（`--from base --to head`） | single / multi / large / delete | deepseek-chat | 1 / 3 / 3 / 1 条，全部指向被改文件 |
+
+- 环境同上一节：本机 Windows、Python 3.15.2、open-code-review v1.14.4 (d4f568f7)、
+  provider `deepseek`（deepseek-chat），2026-12-02。
+- 结论：三种取 diff 方式的输出形状都能被适配器吃下，行号仍是仓库真实行号；
+  `single` 两种变体都拿到了内容层断言（≥1 条且指向被改文件）。
+- 一次未复现的插曲：`--scenario all --variant range` 首跑时 multi 场景报 rc=127
+  「找不到可执行文件 ocr.cmd」；同一命令单独重跑、全量再跑都正常，之后没再复现。
+  判断是 Windows 上 npm 垫片被占用的瞬时问题，不是链路问题。若以后稳定复现，
+  再考虑在 `run()` 里加一次重试，现在不为它加分支。
+- 脚本自测同步 19 → 22 项：未知 `--variant` rc=2、`--variant commit` 真把
+  `--commit <sha>` 传上游、`--variant range` 真把 `--from/--to` 传上游。
+  这一条必须让假 ocr 查参数——**漏传只是退化成「审工作区」，退出码照样 0**，
+  不查参数就测不出来。
 
 
 ## 本轮修掉的三个 Windows 缺陷（实测复现后修，现有测试守）
@@ -125,6 +149,8 @@ all 汇总四个场景）。真跑与 CI 的分工不变：CI 锁脚本，真跑
 ocr config   # 或设置 OCR_LLM_URL / OCR_LLM_TOKEN / OCR_LLM_MODEL
 python qa/regress_diff_mode.py            # ocr 在 PATH 时
 python qa/regress_diff_mode.py --scenario all   # 四类样本全跑（多文件/大 diff/只删不增）
+python qa/regress_diff_mode.py --scenario all --variant range   # 四类 × 两提交区间
+python qa/regress_diff_mode.py --scenario all --variant commit  # 四类 × 单个已提交提交
 python qa/regress_diff_mode.py --ocr-cmd "C:/Users/me/AppData/Roaming/npm/ocr.cmd"     # Windows 垫片
 python qa/regress_diff_mode.py --ocr-cmd "bun x @alibaba-group/open-code-review"       # 无 node 时
 ```

@@ -6,7 +6,12 @@
 补了单样本真跑；**多文件 diff、大 diff、只删不增的 diff 当时一次没跑过**，
 台账里一直挂着这条（2026-11-30 补）。
 
-本脚本把每种形状做成一类可复跑的场景（--scenario）：
+本脚本把每种形状做成一类可复跑的场景（--scenario），
+diff 从哪来由 --variant 决定：
+
+  worktree  审未提交改动（默认，2026-11-27 起的形状）
+  commit    审一个已提交的提交：ocr review --commit <sha>（2026-12-02 补）
+  range     审两提交区间：ocr review --from <base> --to <head>（2026-12-02 补）
 
   single  单文件、一处未定义名（2026-11-27 那条的原样）
   multi   三文件、各一处坏改动（diff 里出现多个文件头）
@@ -25,8 +30,10 @@
 缺环境时脚本以退出码 3 明确报「环境缺失」，不当作链路失败。
 
 用法：
-  python qa/regress_diff_mode.py                          # 默认 single
+  python qa/regress_diff_mode.py                          # 默认 single / 工作区
   python qa/regress_diff_mode.py --scenario all           # 四类全跑
+  python qa/regress_diff_mode.py --scenario all --variant range   # 四类 × 区间
+  python qa/regress_diff_mode.py --variant commit         # 审已提交的提交
   python qa/regress_diff_mode.py --scenario multi --ocr-cmd "C:/Users/me/AppData/Roaming/npm/ocr.cmd"
 
 退出码：0 通过 · 1 链路断言失败 · 2 用法/内部错误 · 3 环境缺失
@@ -185,6 +192,20 @@ def git_commit(repo: Path, msg: str) -> None:
     run(["git", "commit", "-qm", msg], cwd=repo)
 
 
+def git_rev(repo: Path, ref: str = "HEAD") -> str:
+    return run(["git", "rev-parse", ref], cwd=repo).stdout.strip()
+
+
+def variant_args(variant: str, base: str, head: str) -> list[str]:
+    """worktree = 不提交，审工作区（2026-11-27 起的老形状）；
+    commit = 审一个已提交的提交；range = 审两提交之间的区间。"""
+    if variant == "commit":
+        return ["--commit", head]
+    if variant == "range":
+        return ["--from", base, "--to", head]
+    return []
+
+
 # ── 场景构建：返回 (改动文件列表, 说明, 是否强制内容断言) ───────────────
 
 def build_single(repo: Path) -> tuple[list[str], str, bool]:
@@ -229,22 +250,29 @@ BUILDERS = {
 
 # ── 单个场景跑一遍 ────────────────────────────────────────────────────
 
-def run_scenario(name: str, ocr_cmd: list[str]) -> tuple[str, dict]:
+def run_scenario(name: str, ocr_cmd: list[str],
+                 variant: str = "worktree") -> tuple[str, dict]:
     """返回 (状态, 明细)。状态：ok / link_fail / env_fail / internal。"""
     with tempfile.TemporaryDirectory() as td:
         repo = Path(td) / "repo"
         repo.mkdir()
         git_init(repo)
         changed, desc, strict = BUILDERS[name](repo)
-        print(f"\n[{name}] 已造仓库：{desc}（改动文件：{', '.join(changed)}）")
+        base = git_rev(repo)
+        if variant != "worktree":
+            git_commit(repo, "change")
+        head = git_rev(repo)
+        tag = f"{name}/{variant}"
+        print(f"\n[{tag}] 已造仓库：{desc}（改动文件：{', '.join(changed)}）")
 
-        r = run(ocr_cmd + ["review", "--format", "json"], cwd=repo)
+        r = run(ocr_cmd + ["review", "--format", "json"]
+                + variant_args(variant, base, head), cwd=repo)
         if r.returncode != 0:
             tail = (r.stderr or r.stdout).strip().splitlines()
-            print(f"[{name}] 环境缺失或上游失败：ocr review 未能完成"
+            print(f"[{tag}] 环境缺失或上游失败：ocr review 未能完成"
                   f"（rc={r.returncode}）：{tail[-1][:200] if tail else ''}",
                   file=sys.stderr)
-            return "env_fail", {"scenario": name}
+            return "env_fail", {"scenario": name, "variant": variant}
 
         ocr_out = Path(td) / "ocr-review.json"
         ocr_out.write_text(r.stdout, encoding="utf-8")
@@ -252,35 +280,35 @@ def run_scenario(name: str, ocr_cmd: list[str]) -> tuple[str, dict]:
         r = run([sys.executable, str(ADAPTER), str(ocr_out),
                  "--json", "-o", str(mapped)])
         if r.returncode not in (0, 2) or not mapped.exists():
-            print(f"[{name}] 链路失败：适配器异常（rc={r.returncode}）："
+            print(f"[{tag}] 链路失败：适配器异常（rc={r.returncode}）："
                   f"{r.stderr.strip()[:300]}", file=sys.stderr)
-            return "link_fail", {"scenario": name}
+            return "link_fail", {"scenario": name, "variant": variant}
 
         data = json.loads(mapped.read_text(encoding="utf-8"))
         findings = data.get("findings") or []
         problems = data.get("validation_problems") or []
         hits = [f for f in findings
                 if any(name_ in (f.get("locator") or "") for name_ in changed)]
-        info = {"scenario": name, "findings": len(findings),
+        info = {"scenario": name, "variant": variant, "findings": len(findings),
                 "hits": len(hits), "strict": strict,
                 "locators": [f.get("locator") for f in findings][:6]}
 
         if problems:
-            print(f"[{name}] 链路失败：适配器校验未过：{problems[:3]}",
+            print(f"[{tag}] 链路失败：适配器校验未过：{problems[:3]}",
                   file=sys.stderr)
             return "link_fail", info
 
         if strict and (not findings or not hits):
-            print(f"[{name}] 链路失败："
+            print(f"[{tag}] 链路失败："
                   f"{'0 条 finding' if not findings else '没有一条指向被改文件'}"
                   f"（locators={info['locators']}）", file=sys.stderr)
             return "link_fail", info
 
         if not findings:
-            print(f"[{name}] 链路通，但模型 0 条 finding——"
+            print(f"[{tag}] 链路通，但模型 0 条 finding——"
                   "这是模型观点，不是适配器形状问题（非强制场景，不判失败）")
         else:
-            print(f"[{name}] 链路通：{len(findings)} 条 finding，"
+            print(f"[{tag}] 链路通：{len(findings)} 条 finding，"
                   f"{len(hits)} 条指向被改文件")
         return "ok", info
 
@@ -292,6 +320,10 @@ def main() -> int:
     ap.add_argument("--scenario", default="single",
                     help="场景：single / multi / large / delete / all"
                          "（默认 single，保持 2026-11-27 的行为）")
+    ap.add_argument("--variant", default="worktree",
+                    choices=["worktree", "commit", "range"],
+                    help="diff 来源：worktree=审未提交改动（默认）/ "
+                         "commit=--commit <sha> / range=--from <base> --to <head>")
     args = ap.parse_args()
 
     names = list(BUILDERS) if args.scenario == "all" else [args.scenario]
@@ -314,7 +346,7 @@ def main() -> int:
 
     results: list[tuple[str, dict]] = []
     for name in names:
-        status, info = run_scenario(name, ocr_cmd)
+        status, info = run_scenario(name, ocr_cmd, args.variant)
         results.append((status, info))
         if status == "env_fail":
             print("若报错指向 LLM 未配置：在本机执行 ocr config 配置模型后重跑；"
@@ -325,7 +357,8 @@ def main() -> int:
     print("\n" + "=" * 56)
     for status, info in results:
         mark = "✅" if status == "ok" else "❌"
-        print(f"{mark} {info['scenario']:<7} findings={info.get('findings', '-')}"
+        tag = f"{info['scenario']}/{info.get('variant', 'worktree')}"
+        print(f"{mark} {tag:<18} findings={info.get('findings', '-')}"
               f" hits={info.get('hits', '-')}")
     print("=" * 56)
 

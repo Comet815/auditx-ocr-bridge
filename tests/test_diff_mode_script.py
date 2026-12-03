@@ -78,6 +78,25 @@ print(json.dumps({"session_id": "stub-empty", "comments": []}))
 sys.exit(0)
 '''
 
+# 2026-12-02 加：--variant commit/range 必须把 --commit / --from --to 真传给上游，
+# 漏传就变成「审工作区」，退出码照样 0，静默跑错东西。所以让假 ocr 自己查参数。
+STUB_ARG_AWARE = '''
+import json, sys
+argv = sys.argv
+if "--commit" in argv:
+    i = argv.index("--commit")
+    assert i + 1 < len(argv) and len(argv[i + 1]) >= 7, "commit 缺 sha"
+if "--from" in argv:
+    i = argv.index("--from")
+    assert i + 1 < len(argv) and len(argv[i + 1]) >= 7, "from 缺 ref"
+    assert "--to" in argv and len(argv) > argv.index("--to") + 1, "range 缺 --to"
+print(json.dumps({"session_id": "stub-args", "comments": [{
+    "path": "calc.py", "start_line": 3,
+    "content": "tax_rate 未定义", "severity": "high", "category": "bug"}]},
+    ensure_ascii=False))
+sys.exit(0)
+'''
+
 # 下面两个专门让 review 失败、但 version 正常——否则脚本卡在环境探测那一步，
 # 测不到「上游失败」这条分支（2026-11-27 自己踩过一次）。
 STUB_FAIL = '''
@@ -221,6 +240,23 @@ def main() -> int:
               r.returncode == 0 and all(
                   s in out for s in ("single", "multi", "large", "delete")),
               f"rc={r.returncode} out={out.strip()[:400]}")
+
+        # ── 9. 变体开关（2026-12-02 加）：--variant commit / range ──────
+        # 9a 未知变体：argparse choices → rc=2，不是链路失败
+        aware = write_stub(td, "stub_args", STUB_ARG_AWARE)
+        r = run_script(as_cmd(py, aware), extra=["--variant", "bogus"])
+        check("20 未知 --variant → rc=2（用法错误）", r.returncode == 2,
+              f"rc={r.returncode} out={(r.stdout + r.stderr).strip()[:300]}")
+        # 9b commit 变体：--commit 必须带 sha 传给上游
+        r = run_script(as_cmd(py, aware), extra=["--variant", "commit"])
+        check("21 --variant commit 把 --commit <sha> 传给上游 → rc=0",
+              r.returncode == 0 and "single/commit" in r.stdout,
+              f"rc={r.returncode} out={(r.stdout + r.stderr).strip()[:400]}")
+        # 9c range 变体：--from/--to 都要传，且是两提交区间
+        r = run_script(as_cmd(py, aware), extra=["--variant", "range"])
+        check("22 --variant range 把 --from/--to 传给上游 → rc=0",
+              r.returncode == 0 and "single/range" in r.stdout,
+              f"rc={r.returncode} out={(r.stdout + r.stderr).strip()[:400]}")
 
     print(f"\n通过 {len(PASSES)} · 失败 {len(FAILS)}"
           + (f" · 跳过 {len(SKIPS)}" if SKIPS else ""))
