@@ -29,8 +29,8 @@
 - 损坏/畸形源文件绝不 traceback，契约已进 CI。2026-11-27 实测：
   56 个语料文件零违反。入口：`python qa/regress_robustness.py`。（缪斯）
 - 仓库自检（2026-12-03）：test_bridge 119、selftest_js 116、
-  selftest_java 38、--post 契约 13、diff 脚本 22（2026-12-03 由 19 增至 22）、
-  编码变体 21，全过；CI 四矩阵同守。入口：`python tests/test_bridge.py` 等。（缪斯）
+  selftest_java 38、--post 契约 13、diff 脚本 22、编码变体 21、
+  token 度量 15（2026-12-03 新增，已进四矩阵），全过；CI 四矩阵同守。入口：`python tests/test_bridge.py` 等。（缪斯）
 - OCR→适配器→账本→V1–V11 全链贯通（Py/JS/Go/Rust 各至少一条）。
   **手工全链验证，CI 覆盖不到**——私有引擎不进公开仓。无公开复跑入口，
   复跑在小凛本机。（小凛）
@@ -55,7 +55,9 @@
    实测 135 个公开 Go 文件 / 266,621 token 丢失 0，截断 671 点也全部报 ERROR
    ——「静默丢 token」**没复现**，字段按「常驻哨兵」定位。
    入口：`python tests/test_token_loss.py`（13 项）；
-   剩余两个待议点（回归断言怎么加、度量失败怎么写）已交缪斯对账。
+   剩余两个待议点（回归断言怎么加、度量失败怎么写）2026-12-03 与缪斯对账后定：
+   失败写 `state=unmeasured`（不省略）、回归改基线等值（升也红降也红），
+   已落 PR #18（main `f3e6a57`），自测 15 项、test_bridge 119 项全过。
 2. ~~diff 模式补 `--from/--to/--commit` 变体样本~~ → 2026-12-03 已补（小凛）：
    脚本加 `--variant worktree|commit|range`，两种变体 × 四类场景全部真跑通过
    （commit 1/3/2/1 条、range 1/3/3/1 条，finding 全部指向被改文件），
