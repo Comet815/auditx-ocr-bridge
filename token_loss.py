@@ -19,6 +19,10 @@
 解析器度量它自己丢了什么，而且树里重复叶 / missing 节点会让差分漂移。
 区间法只问一句「这段字节有没有进树」，一个算法吃七种语言。
 
+- 度量本身失败时**不省略字段**：写 `UNMEASURED`（`{"method": ..., "state": "unmeasured"}`，
+  不带计数）。manifest 会脱离 stderr 独自存活，字段缺失会让下游分不清
+  「未测 / 老版本 / 这门语言不适用」。仍是纯加性变更，不动 /2 的既有结构。
+
 已知边界：
 - 只认引号，不认 Go 的反引号原始串里还有引号这类嵌套（按第一个闭引号切断）；
   切歪只会让 token 数偏多，不会让 lost 假阳性。
@@ -31,6 +35,11 @@ from __future__ import annotations
 import bisect
 
 METHOD = "uncovered-v1"
+
+# 度量本身失败时的形状（2026-12-03 与缪斯对账后定）：
+# 不用「省略字段」冒充没事——manifest 会脱离 stderr 独自存活，下游看到字段缺失
+# 分不清「未测 / 老版本 / 这门语言不适用」。显式标未测，不带计数。
+UNMEASURED = {"method": METHOD, "state": "unmeasured"}
 
 
 def _is_ident(b: int) -> bool:
