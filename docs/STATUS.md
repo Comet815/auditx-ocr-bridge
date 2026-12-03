@@ -49,15 +49,14 @@
 
 ## 下一步（最多 3 条）
 
-1. 解析器静默丢 token 的度量：issue #14 已开。2026-12-03 老板裁决
-   **先做 Go 并实测**；计数法定为 `uncovered-v1`（token 不落在任何叶节点内即丢失，
-   区间法，一个算法吃七语言），Go 端已落地产出 `token_loss` 字段（小凛）。
+1. ~~解析器静默丢 token 的度量~~ → issue #14 **已关闭**（2026-12-03，合同定稿 +
+   Go 端实施完毕）。计数法 `uncovered-v1`，Go 端产出 `token_loss` 字段（小凛）。
    实测 135 个公开 Go 文件 / 266,621 token 丢失 0，截断 671 点也全部报 ERROR
    ——「静默丢 token」**没复现**，字段按「常驻哨兵」定位。
-   入口：`python tests/test_token_loss.py`（13 项）；
-   剩余两个待议点（回归断言怎么加、度量失败怎么写）2026-12-03 与缪斯对账后定：
-   失败写 `state=unmeasured`（不省略）、回归改基线等值（升也红降也红），
-   已落 PR #18（main `f3e6a57`），自测 15 项、test_bridge 119 项全过。
+   入口：`python tests/test_token_loss.py`（15 项，已进四矩阵）。
+   失败写 `state=unmeasured`（不省略）、回归改基线等值（升也红降也红）。
+   其余六种语言（JS/TS/Vue/Rust/Java/Python）的写出端：老板 2026-12-03 裁决
+   **等以后**，接的时候新开 issue。
 2. ~~diff 模式补 `--from/--to/--commit` 变体样本~~ → 2026-12-03 已补（小凛）：
    脚本加 `--variant worktree|commit|range`，两种变体 × 四类场景全部真跑通过
    （commit 1/3/2/1 条、range 1/3/3/1 条，finding 全部指向被改文件），
