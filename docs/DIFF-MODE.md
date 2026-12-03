@@ -88,14 +88,18 @@ all 汇总四个场景）。真跑与 CI 的分工不变：CI 锁脚本，真跑
 | `commit`（`--commit <sha>`） | single / multi / large / delete | deepseek-chat | 1 / 3 / 2 / 1 条，全部指向被改文件 |
 | `range`（`--from base --to head`） | single / multi / large / delete | deepseek-chat | 1 / 3 / 3 / 1 条，全部指向被改文件 |
 
-- 环境同上一节：本机 Windows、Python 3.15.2、open-code-review v1.14.4 (d4f568f7)、
-  provider `deepseek`（deepseek-chat），2026-12-02。
+- 环境同上一节：本机 Windows、Python 3.15.2、provider `deepseek`（deepseek-chat），2026-12-03。
+  上游版本：起跑时 v1.14.4，跑到一半被 `npm i -g @alibaba-group/open-code-review@1.14.8`
+  升到 **v1.14.8 (8cabd573)**；两种变体在 1.14.8 上各整轮重跑，数字与首轮一致
+  （见上表，1.14.8 是干净的一轮）。
 - 结论：三种取 diff 方式的输出形状都能被适配器吃下，行号仍是仓库真实行号；
   `single` 两种变体都拿到了内容层断言（≥1 条且指向被改文件）。
-- 一次未复现的插曲：`--scenario all --variant range` 首跑时 multi 场景报 rc=127
-  「找不到可执行文件 ocr.cmd」；同一命令单独重跑、全量再跑都正常，之后没再复现。
-  判断是 Windows 上 npm 垫片被占用的瞬时问题，不是链路问题。若以后稳定复现，
-  再考虑在 `run()` 里加一次重试，现在不为它加分支。
+- rc=127 那条不是链路问题，是**安装撞车**：`--scenario all --variant range` 首跑时
+  multi 场景报 rc=127「找不到可执行文件 ocr.cmd」。同一分钟（本地 22:16:04）正在跑
+  `npm i -g ...@1.14.8`，npm 安装过程删掉旧垫片，回归正好撞上。
+  证据：npm 调试日志 `2026-12-03T14_16_04_048Z-debug-0.log`（argv 即上面那条安装命令），
+  垫片三个文件 mtime 均为 22:16:15，`ocr version` 由 1.14.4 变 1.14.8。
+  不加重试分支；但以后若无升级动作仍报同样的 127，先查垫片是不是被替换/锁住。
 - 脚本自测同步 19 → 22 项：未知 `--variant` rc=2、`--variant commit` 真把
   `--commit <sha>` 传上游、`--variant range` 真把 `--from/--to` 传上游。
   这一条必须让假 ocr 查参数——**漏传只是退化成「审工作区」，退出码照样 0**，
