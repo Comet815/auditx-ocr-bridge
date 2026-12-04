@@ -72,9 +72,9 @@
    IIFE 开口行的碎片块、failed 为假阳性，PR #19 已合（2026-12-04，
    回退分支只跳 empty_statement，chunk_ts 同修，小凛复核通过）；
    TS 5 个文件撞 grammar 版本上限，仍待裁决；Go token 哨兵
-   1,614,600 个 token 丢失 65（出在 moby vendor 的 swarmkit
-   control.pb.go；缪斯定位为切词器注释反引号边界、非解析器
-   丢失——该定位未复核，等小凛自跑该语料后确认）；
+   1,614,600 个 token 丢失 65（已复核：切词器假阳性，65 个全在
+   moby vendor 的 swarmkit control.pb.go 文档注释反引号上，
+   解析器无丢失；小凛 2026-12-04 自跑同语料复现确认）；
    草稿在缪斯侧待审，未入仓。客户分布与真实
    模型断言措辞一半仍等第一个客户项目。
 
