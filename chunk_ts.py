@@ -13,6 +13,10 @@
 类块补 `class X {` 头 + 收尾 `}`、body 逐字、body_start 在 build_chunk
 里一次算清。manifest 的 language 字段写 "typescript"。
 
+例外（2026-12-04 契约变更）：源文件整体解析失败（grammar 缺语法或
+真损坏）不再 rc=2 拒收——整文件作一块产出，manifest 顶层带
+"unparsed": "parse_error"，rc=0。标记只陈述「没解析过去」。
+
 用法
     python chunk_ts.py src/big.ts --out .chunks
     python chunk_ts.py src/app.tsx --out .chunks --max-lines 240
@@ -389,13 +393,29 @@ def main(argv=None) -> int:
     except UnicodeDecodeError:
         print(f"源文件不是合法的 UTF-8 文本，无法切分: {src}", file=sys.stderr)
         return 2
-    if has_error(parse_ts(src_text, lang).root_node):
-        print("源文件本身解析就有 ERROR 节点（.tsx 请确认后缀，JSX 需 tsx 语法）",
+    # 解析失败不再整文件拒收（2026-12-04 契约变更，Joe 拍板）：内置 grammar
+    # （tree_sitter_typescript 0.23.2 已是上游最新版）缺型变标注（TS 4.7）
+    # 与 export type *（TS 5.0），上游 issue 开着、无版本可升，这类合法文件
+    # 以前 rc=2、一个块不出、永不进审查。现在整文件作一块，manifest 顶层
+    # 标 "unparsed": "parse_error"——只说没解析过去，不冒充知道原因，
+    # 真损坏文件走同一条路、同一种标记。审代码不是切代码：切不开 ≠ 不看。
+    parse_failed = has_error(parse_ts(src_text, lang).root_node)
+    lines = src_text.splitlines()
+    if parse_failed and not lines:
+        # 防御分支：空文本解析不出 ERROR，实际到不了这里；真到了也别
+        # 造一个 1..0 行的空块（小凛复核 #25 指出）。
+        print("源文件解析有 ERROR 节点且内容为空，无法产出整文件块",
               file=sys.stderr)
         return 2
-    lines = src_text.splitlines()
-    items, pre_end = collect_items(src_text, args.max_lines, lang)
-    merged = merge_items(items, args.max_lines)
+    if parse_failed:
+        print("源文件解析有 ERROR 节点（grammar 不支持的语法或真损坏）："
+              "整文件作一块，manifest 标 unparsed=parse_error",
+              file=sys.stderr)
+        items, pre_end = [(1, len(lines), "whole", None)], 0
+        merged = items
+    else:
+        items, pre_end = collect_items(src_text, args.max_lines, lang)
+        merged = merge_items(items, args.max_lines)
 
     force_rm(out)
     out.mkdir(parents=True)
@@ -413,7 +433,9 @@ def main(argv=None) -> int:
     bad = []
     for i, (s, e, label, cls) in enumerate(merged, 1):
         text, body_start = build_chunk(lines, pre_end, s, e, cls)
-        if has_error(parse_ts(text, lang).root_node):
+        # parse_failed 的整文件块重解析必然带 ERROR，那正是它带标记的原因，
+        # 不走自检拒绝；自检只管正常路径切出来的块。
+        if not parse_failed and has_error(parse_ts(text, lang).root_node):
             bad.append({"idx": i, "symbol": label,
                         "error": "tree-sitter re-parse has ERROR node"})
             continue
@@ -449,15 +471,17 @@ def main(argv=None) -> int:
             print(f"   #{b['idx']} {b['symbol']}: {b['error']}", file=sys.stderr)
 
     mp = out / "manifest.json"
-    mp.write_text(json.dumps(
-        {"schema": MANIFEST_SCHEMA,
-         "source": src.name, "source_lines": len(lines),
-         "language": LANGUAGE_NAME,
-         "chunker": {"name": CHUNKER_NAME, "version": CHUNKER_VERSION},
-         "preamble_lines": pre_end, "chunks": manifest,
-         "failed": len(bad),
-         "failed_detail": bad},
-        ensure_ascii=False, indent=2), encoding="utf-8")
+    top = {"schema": MANIFEST_SCHEMA,
+           "source": src.name, "source_lines": len(lines),
+           "language": LANGUAGE_NAME,
+           "chunker": {"name": CHUNKER_NAME, "version": CHUNKER_VERSION},
+           "preamble_lines": pre_end, "chunks": manifest,
+           "failed": len(bad),
+           "failed_detail": bad}
+    if parse_failed:
+        top["unparsed"] = "parse_error"
+    mp.write_text(json.dumps(top, ensure_ascii=False, indent=2),
+                  encoding="utf-8")
     print(f"\nmanifest → {mp}")
     return 0 if not bad else 1
 

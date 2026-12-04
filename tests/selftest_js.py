@@ -962,6 +962,74 @@ def main() -> int:
                           for c in tman2["chunks"]),
                   str(tman2.get("failed_detail")))
 
+    # ── V 节：解析失败整文件成块（2026-12-04 契约变更，Joe 拍板走 B） ──────
+    # tree_sitter_typescript 0.23.2 是上游最新版，型变标注（TS 4.7）与
+    # export type *（TS 5.0）grammar 里没有（上游 issue #370/#360 开着），
+    # 无版本可升。这类文件以前 rc=2 整文件拒收、一个块不出、永不进审查。
+    # 新契约：解析失败 → 整文件作一块 + manifest 顶层标
+    # "unparsed": "parse_error"，rc=0。标记只说「没解析过去」，不冒充
+    # 知道原因——真损坏文件走同一条路、同一种标记（V2 钉住）。
+    def run_ts_b(td: Path, name: str, text: str):
+        f = Path(td) / name
+        f.write_text(text, encoding="utf-8")
+        out = Path(td) / (name + ".chunks")
+        r = subprocess.run(
+            [sys.executable, str(CHUNK_DIR / "chunk_ts.py"), str(f),
+             "--out", str(out), "--no-git"],
+            capture_output=True, text=True)
+        man = None
+        if (out / "manifest.json").exists():
+            man = json.loads((out / "manifest.json").read_text("utf-8"))
+        return r, man
+
+    VAR_SRC = ("export interface Box<out T> {\n"
+               "  readonly value: T;\n"
+               "}\n"
+               "export function get(box: Box<number>): number {\n"
+               "  return box.value;\n"
+               "}\n")
+    with tempfile.TemporaryDirectory() as tdv:
+        r, man = run_ts_b(Path(tdv), "variance.ts", VAR_SRC)
+        n_lines = len(VAR_SRC.splitlines())
+        check("V1 型变标注（grammar 缺失）不再 rc=2 拒收",
+              r.returncode == 0 and man is not None,
+              f"rc={r.returncode} stderr={r.stderr.strip()[:160]}")
+        if man is not None:
+            check("V2 整文件一块 + unparsed=parse_error + failed=0",
+                  man.get("unparsed") == "parse_error"
+                  and len(man["chunks"]) == 1
+                  and man["chunks"][0]["start_line"] == 1
+                  and man["chunks"][0]["end_line"] == n_lines
+                  and man["chunks"][0]["symbol"] == "whole"
+                  and man.get("failed") == 0,
+                  f"man={ {k: man.get(k) for k in ('unparsed', 'failed')} }"
+                  f" chunks={len(man.get('chunks', []))}")
+
+        r, man = run_ts_b(Path(tdv), "broken.ts",
+                          "function broken( { return 1; }\n")
+        check("V3 真损坏文件同路：整块 + 同标记（不冒充知道原因）",
+              r.returncode == 0 and man is not None
+              and man.get("unparsed") == "parse_error"
+              and len(man.get("chunks", [])) == 1,
+              f"rc={r.returncode}")
+
+        r, man = run_ts_b(Path(tdv), "reexport.d.ts",
+                          'export type * from "./x";\n'
+                          "export type A = number;\n")
+        check("V4 export type * 同样整块 + 标记",
+              r.returncode == 0 and man is not None
+              and man.get("unparsed") == "parse_error"
+              and len(man.get("chunks", [])) == 1,
+              f"rc={r.returncode}")
+
+        r, man = run_ts_b(Path(tdv), "fine.ts",
+                          "export function ok(x: number): number {\n"
+                          "  return x + 1;\n}\n")
+        check("V5 合法文件不带 unparsed 标记",
+              r.returncode == 0 and man is not None
+              and "unparsed" not in man and len(man.get("chunks", [])) >= 1,
+              f"rc={r.returncode} unparsed={man.get('unparsed') if man else None}")
+
     print(f"\n通过 {len(PASSES)} · 失败 {len(FAILS)}")
     return 0 if not FAILS else 1
 
