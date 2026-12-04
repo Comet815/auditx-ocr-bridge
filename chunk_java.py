@@ -150,6 +150,17 @@ def class_items(type_node, src_bytes: bytes):
     return items
 
 
+def _any_comment(root) -> bool:
+    """树里有没有注释节点（包文档注释不一定挂在哪一层）。"""
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if node.type in COMMENT_TYPES:
+            return True
+        stack.extend(node.children)
+    return False
+
+
 def collect_items(src_text: str, max_lines: int = DEFAULT_MAX_LINES):
     """→ (items, preamble_end)；语义同 chunk_rust.collect_items"""
     src_bytes = src_text.encode("utf-8")
@@ -202,6 +213,14 @@ def collect_items(src_text: str, max_lines: int = DEFAULT_MAX_LINES):
             label = name_of(node, src_bytes) or \
                 node.type.replace("_declaration", "")
             items.append((s, e, label, None))
+    if not items:
+        # 一个可审单元都没有：典型是 package-info.java（只有包声明 + 包文档注释）。
+        # 还有注释就整文件作一块，防 0 块逃审（同 chunk_go 的兜底）。
+        lines = src_text.splitlines()
+        rest = any(n.type not in ("package_declaration", "import_declaration")
+                   for n in kids)
+        if lines and (rest or _any_comment(root)):
+            items.append((1, len(lines), "whole", None))
     if not items:
         return [], len(src_text.splitlines())
     preamble_end = (first_unit if first_unit is not None
@@ -369,15 +388,17 @@ def main(argv=None) -> int:
             print(f"   #{b['idx']} {b['symbol']}: {b['error']}", file=sys.stderr)
 
     mp = out / "manifest.json"
-    mp.write_text(json.dumps(
-        {"schema": MANIFEST_SCHEMA,
-         "source": src.name, "source_lines": len(lines),
-         "language": LANGUAGE_NAME,
-         "chunker": {"name": CHUNKER_NAME, "version": CHUNKER_VERSION},
-         "preamble_lines": pre_end, "chunks": manifest,
-         "failed": len(bad),
-         "failed_detail": bad},
-        ensure_ascii=False, indent=2), encoding="utf-8")
+    top = {"schema": MANIFEST_SCHEMA,
+           "source": src.name, "source_lines": len(lines),
+           "language": LANGUAGE_NAME,
+           "chunker": {"name": CHUNKER_NAME, "version": CHUNKER_VERSION},
+           "preamble_lines": pre_end, "chunks": manifest,
+           "failed": len(bad),
+           "failed_detail": bad}
+    if not manifest:
+        # 0 块必须显式说明原因：别让下游把「没东西可审」当成「审过没事」
+        top["skipped"] = "no_reviewable_units"
+    mp.write_text(json.dumps(top, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\nmanifest → {mp}")
     return 0 if not bad else 1
 

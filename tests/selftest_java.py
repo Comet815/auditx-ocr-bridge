@@ -253,6 +253,24 @@ def main() -> int:
                                tmp, "Broken.java")
         check("G2 语法损坏 rc=2", rc == 2, f"rc={rc}")
 
+        # 0 块不再静默（2026-12-04，spring petclinic 705 个 .java 里量到 23 个）：
+        # package-info.java 只有包声明 + 包文档注释，以前 0 块，与「审过没问题」
+        # 分不出来。有注释就整文件作一块。
+        rc, man, _ = run_chunker(
+            "/** Package docs. */\npackage com.example.onlydoc;\n", tmp,
+            "PkgInfo.java")
+        check("G4 只有包声明 + 包文档注释的文件不许 0 块",
+              rc == 0 and man is not None and len(man["chunks"]) == 1
+              and man["chunks"][0]["start_line"] == 1
+              and man["chunks"][0]["end_line"] == 2,
+              f"rc={rc} chunks={len(man['chunks']) if man else None}")
+        # E1 那类真只有 package 的仍是 0 块，但 manifest 必须写明原因。
+        rc, man, _ = run_chunker("package only2;\n", tmp, "Only2.java")
+        check("G5 只有 package 的 0 块带 skipped 原因",
+              rc == 0 and man is not None and man["chunks"] == []
+              and man.get("skipped") == "no_reviewable_units",
+              f"skipped={man.get('skipped') if man else None}")
+
         # H 符号表口径
         sym_path = tmp / "Sym.java"
         sym_path.write_text(SYMBOLS_SRC, encoding="utf-8")
