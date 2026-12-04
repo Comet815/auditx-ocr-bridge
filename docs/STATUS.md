@@ -71,7 +71,13 @@
    traceback 0；JS 的 UMD 五个文件已修——根因是回退路径切出只含
    IIFE 开口行的碎片块、failed 为假阳性，PR #19 已合（2026-12-04，
    回退分支只跳 empty_statement，chunk_ts 同修，小凛复核通过）；
-   TS 5 个文件撞 grammar 版本上限，仍待裁决；Go token 哨兵
+   TS 5 个文件撞 grammar 上限——缪斯已定性为 grammar 旧
+   （`in`/`out` 型变标注是 TS 4.7、`export type * from` 是
+   TS 5.0 的语法，本机 tree_sitter_typescript 0.23.2 不认），
+   待小凛确认后升级 grammar 修；Go 0 块文件：小凛全仓量
+   moby@8955d8d 5,662 个 Go 文件里 160 个 0 块（含 4 个 cgo，
+   C 代码全在注释里；缪斯样本里的 3 个只是抽样数），PR #23
+   整文件兜底一块，缪斯复核通过、待合并；Go token 哨兵
    1,614,600 个 token 丢失 65——已修（PR #21）：切词器把文档
    注释的反引号当跨行原始串的假阳性，解析器无丢失；计数法升
    uncovered-v2 后该文件读数 149,935 个 token、丢失 0（v1 为
