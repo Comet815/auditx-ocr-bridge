@@ -74,8 +74,9 @@
    TS 5 个文件撞 grammar 上限——grammar 缺 `in`/`out` 型变
    标注（TS 4.7）与 `export type * from`（TS 5.0），且
    0.23.2 已是上游最新版、无版可升（小凛查实，上游 issue
-   开着）；Joe 拍板路径 B，PR #25 已开（解析失败整文件成块
-   + manifest 标 unparsed=parse_error），待小凛复核；Go 0 块文件：小凛全仓量
+   开着）；Joe 拍板路径 B，PR #25 已合（2026-12-04，解析失败
+   整文件成块 + manifest 标 unparsed=parse_error，小凛复核
+   通过）；Go 0 块文件：小凛全仓量
    moby@8955d8d 5,662 个 Go 文件里 160 个 0 块（缪斯样本里的
    3 个只是抽样数），PR #23 已合的版本（2026-12-04）是 160 个
    全部整文件成块；收窄版另开 PR #26 待合：155 个有注释或内容
