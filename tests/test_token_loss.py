@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""token_loss.py 的回归：口径（uncovered-v1）与真实 Go 文件上的读数。
+"""token_loss.py 的回归：口径（uncovered-v2）与真实 Go 文件上的读数。
 
 为什么要有这个文件：token_loss 是新度量，一旦切词或覆盖判定写歪，
 manifest 会安静地报告一个错的数——而它存在的意义就是让「解析器吞了多少」
@@ -65,6 +65,29 @@ def main() -> int:
     toks = [line[s:e] for s, e in token_loss.tokenize(line)]
     check("13 注释里的撇号不跨行吞词", b"x" in toks and b"1" in toks, f"tokens={toks}")
 
+    # 反引号同理（v2，2026-12-04 在 moby 的 control.pb.go 上刷出 65 个假「丢失」）：
+    # 注释里的 Markdown 反引号不是原始串，不许跨行吞掉后面的代码。
+    bt = (b"package p\n\n// `name is empty, so update it\n"
+          b"func A() int {\n\treturn 1\n}\n")
+    root_bt = parse_go(bt.decode()).root_node
+    got_bt = token_loss.measure(root_bt, bt)
+    check("16 注释里的单反引号不吞后文", got_bt["tokens_lost"] == 0,
+          f"got={got_bt}")
+    # 不传树时保留老行为（任何反引号都跨行），别的调用方不受影响。
+    check("17 不传树 = 老行为",
+          token_loss.tokenize(bt) != token_loss.tokenize(bt, frozenset()))
+
+    # 真正的跨行原始串仍是一个 token，不许被 v2 误伤。
+    rs = b"package p\n\nvar q = `line1\nline2`\n\nfunc A() int {\n\treturn 1\n}\n"
+    root_rs = parse_go(rs.decode()).root_node
+    toks_rs = [rs[s:e] for s, e in
+               token_loss.tokenize(rs, token_loss.raw_string_spans(root_rs))]
+    check("18 跨行原始串仍是一个 token", b"`line1\nline2`" in toks_rs,
+          f"tokens={toks_rs[:6]}")
+    got_rs = token_loss.measure(root_rs, rs)
+    check("19 跨行原始串不丢", got_rs["tokens_lost"] == 0,
+          f"got={got_rs}")
+
     # ── 2. 覆盖判定：区间数学 ──────────────────────────────────────────
     src = b"ab cd ef"
     root = FakeNode(0, 8, [FakeNode(0, 2), FakeNode(3, 5)])
@@ -104,8 +127,8 @@ def main() -> int:
         check("10 合法 Go 文件 tokens_lost == 0", got["tokens_lost"] == 0,
               f"{fixture.name}: {got}")
         check("11 合法 Go 文件总数 > 0", got["tokens_total"] > 0, f"got={got}")
-        check("12 method 字段写的是 uncovered-v1",
-              got["method"] == "uncovered-v1", f"got={got}")
+        check("12 method 字段写的是 uncovered-v2",
+              got["method"] == "uncovered-v2", f"got={got}")
         # 13 是基线等值断言（与缪斯 2026-12-03 对账定的口径）：不套「只升不降」，
         # 升和降都要红——降到 0 也可能是切词写歪、什么都算覆盖了。
         # 改这个数必须在 PR 里署名说明为什么。
