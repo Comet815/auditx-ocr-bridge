@@ -13,6 +13,7 @@
 """
 from __future__ import annotations
 
+import json
 import random
 import subprocess
 import sys
@@ -139,6 +140,17 @@ def main() -> int:
                 violations.append(f"{tag}: 二进制输入应干净拒绝(rc=2)，实际 {r.returncode}")
             if case == "syntax" and lang == "py" and r.returncode != 2:
                 violations.append(f"{tag}: Python 语法损坏应干净拒绝(rc=2)，实际 {r.returncode}")
+            if case == "syntax" and lang in ("ts", "tsx"):
+                # 2026-12-04 契约变更（路径 B，Joe 拍板）：TS 解析失败不再
+                # rc=2 拒收——整文件一块 + manifest 标 unparsed=parse_error。
+                man_p = out / "manifest.json"
+                ok_b = (r.returncode == 0 and man_p.exists()
+                        and json.loads(man_p.read_text(encoding="utf-8"))
+                        .get("unparsed") == "parse_error")
+                if not ok_b:
+                    violations.append(
+                        f"{tag}: TS 语法损坏应整块产出并标 unparsed（路径 B），"
+                        f"实际 rc={r.returncode}")
             if case == "valid" and r.returncode != 0:
                 violations.append(f"{tag}: 对照组（合法文件）应成功，实际 {r.returncode}")
         # 批量隔离：语料全跑完本身就是证据（坏文件在前、合法文件在后都处理到了）
