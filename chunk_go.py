@@ -170,6 +170,15 @@ def collect_items(src_text: str, max_lines: int = DEFAULT_MAX_LINES):
             _, e = node_lines(node)
             items.append((s, e, node.type.replace("_declaration", ""), None))
     if not items:
+        # 一个可审单元都没有：典型是 cgo 文件的 C 前言 + `import "C"`，
+        # 或 doc.go 这种纯注释文件。以前这里返回空、manifest 写 chunks=[]，
+        # 跟「审过、没问题」分不出来（2026-12-04 moby 上 160 个文件，
+        # 其中 4 个是 cgo，C 代码全在注释里）。整文件作一块，防 0 块逃审
+        # （同 chunk_js 的兜底；package/import 单独成块解析不了，整文件可以）。
+        lines = src_text.splitlines()
+        if lines:
+            items.append((1, len(lines), "whole", None))
+    if not items:
         return [], len(src_text.splitlines())
     preamble_end = min(it[0] for it in items) - 1
     return items, preamble_end
