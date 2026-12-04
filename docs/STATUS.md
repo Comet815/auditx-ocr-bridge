@@ -77,11 +77,13 @@
    开着）；Joe 拍板路径 B，PR #25 已开（解析失败整文件成块
    + manifest 标 unparsed=parse_error），待小凛复核；Go 0 块文件：小凛全仓量
    moby@8955d8d 5,662 个 Go 文件里 160 个 0 块（缪斯样本里的
-   3 个只是抽样数），PR #23 已合（2026-12-04）：155 个有注释
-   或内容的（含 4 个 cgo，C 代码全在注释里）整文件成块，剩 5 个
-   真只有 package 一行，0 块但 manifest 写明
-   skipped=no_reviewable_units；缪斯在最终头 8006973 上复跑
-   确认（先前复核量的是收窄前的第一版头，已更正）；Java 同形
+   3 个只是抽样数），PR #23 已合的版本（2026-12-04）是 160 个
+   全部整文件成块；收窄版另开 PR #26 待合：155 个有注释或内容
+   的（含 4 个 cgo）整文件成块，剩 5 个真只有 package 一行
+   （无注释），改 0 块 + manifest 写明
+   skipped=no_reviewable_units——两个口径按合并先后分开记，
+   别混。缪斯已在 PR #26 的头 8006973 上复跑确认（121 项全过、
+   5 个文件逐个复现）；Java 同形
    洞 PR #24 已合（petclinic 23 个 package-info.java 整文件
    成块；真只有 package 的 0 块在 manifest 写明
    skipped=no_reviewable_units，缪斯复核通过）；Go token 哨兵
