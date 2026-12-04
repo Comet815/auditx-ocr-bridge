@@ -379,6 +379,47 @@ def test_dirty_json(tmp):
           A.load_ocr_json(p2).get("session_id") == "s2")
 
 
+def test_module_level_only(tmp):
+    """Z：只有模块级语句、没有 def/class 的文件不许静默 0 块（PyGoat 校准案撞出：
+    settings.py 全是赋值 → 0 块 rc=0，硬编码 SECRET_KEY 躺在里面进不了审查）。
+    与 Go（PR #26）/Java（PR #24）同口径：有内容整文件成块，真空才 0 块 + skipped。"""
+    print("\n[Z] 模块级文件 0 块兜底（settings 形）")
+    settings = ("import os\n"
+                "SECRET_KEY = 'abc123'\n"
+                "DEBUG = True\n"
+                "ALLOWED_HOSTS = ['*']\n")
+    out, m = write_and_chunk(tmp, "zset", settings, 100)
+    check("Z1 settings 形文件成 1 块", len(m["chunks"]) == 1, f"chunks={len(m['chunks'])}")
+    if m["chunks"]:
+        c = m["chunks"][0]
+        check("Z1b 整块 symbol=whole、行号 1-N",
+              c["symbol"] == "whole" and c["start_line"] == 1 and c["end_line"] == 4,
+              f"{c['symbol']} {c['start_line']}-{c['end_line']}")
+        check("Z1c 块内容等于源文件", chunk_text(out, c) == settings, "内容不一致")
+    check("Z1d 有块时不带 skipped", "skipped" not in m, str(m.get("skipped")))
+
+    out, m = write_and_chunk(tmp, "zempty", "", 100)
+    check("Z2 空文件 0 块 + skipped 原因",
+          len(m["chunks"]) == 0 and m.get("skipped") == "no_reviewable_units",
+          f"chunks={len(m['chunks'])} skipped={m.get('skipped')}")
+
+    out, m = write_and_chunk(tmp, "zimp", "import os\nimport sys\n", 100)
+    check("Z3 只有 import 也成整块（导入即审查面）",
+          len(m["chunks"]) == 1 and m["chunks"][0]["symbol"] == "whole",
+          f"chunks={len(m['chunks'])}")
+
+    out, m = write_and_chunk(tmp, "zcom", "# 只有一行注释，没有任何语句\n", 100)
+    check("Z4 只有注释也成整块（与 Go 口径一致：注释算内容）",
+          len(m["chunks"]) == 1 and m["chunks"][0]["symbol"] == "whole",
+          f"chunks={len(m['chunks'])}")
+
+    out, m = write_and_chunk(tmp, "znorm", "def f():\n    return 1\n", 100)
+    check("Z5 普通文件不受影响（无 whole、无 skipped）",
+          len(m["chunks"]) == 1 and m["chunks"][0]["symbol"] == "f"
+          and "skipped" not in m,
+          f"{[c['symbol'] for c in m['chunks']]} skipped={m.get('skipped')}")
+
+
 def test_guards(tmp):
     """F7/F9：输出目录护栏 + 空前导区"""
     print("\n[H] 护栏（F7/F9）")
@@ -918,6 +959,7 @@ def main():
         test_chinese()
         test_dirty_json(tmp)
         test_guards(tmp)
+        test_module_level_only(tmp)
         test_post_failclosed(tmp)
         test_cli_out(tmp)
         test_blindtest_regression(tmp)

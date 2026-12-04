@@ -93,6 +93,19 @@ def collect_items(src_text: str, max_lines: int = DEFAULT_MAX_LINES):
     return items
 
 
+def module_has_content(src_text: str, lines) -> bool:
+    """没有顶层 def/class 时，文件里还有没有可审的东西。
+
+    有语句（导入、赋值、表达式都算——settings.py 全是赋值，里面躺着
+    SECRET_KEY 和 DEBUG）或有注释，就算有内容；只剩空行才算真空。
+    与 Go（PR #26）/Java（PR #24）的 0 块口径对齐：注释算内容。
+    """
+    if ast.parse(src_text).body:
+        return True
+    return any(l.strip().startswith("#") and not l.strip().startswith("#!")
+               for l in lines)
+
+
 def merge_items(items, max_lines: int = DEFAULT_MAX_LINES):
     """把同一来源（同类或同为顶层）的相邻小块合并到 max_lines"""
     out = []
@@ -208,6 +221,19 @@ def main(argv=None) -> int:
         print(f"源文件语法错误，无法切分: {e}", file=sys.stderr)
         return 2
 
+    # 没有 def/class 不等于没东西可审：整文件只有模块级语句时 collect_items
+    # 返回空，旧行为是静默 0 块（settings.py 的硬编码密钥就这样漏过审查）。
+    # 有内容 → 整文件作一块；真空 → 0 块但 manifest 必须写明 skipped 原因，
+    # 不许让下游把「没审到」读成「审过、没问题」。
+    whole_file = False
+    skipped = None
+    if not merged:
+        if module_has_content(src_text, lines):
+            whole_file = True
+            merged = [(1, len(lines), "whole", None)]
+        else:
+            skipped = "no_reviewable_units"
+
     force_rm(out)
     out.mkdir(parents=True)
 
@@ -223,7 +249,12 @@ def main(argv=None) -> int:
     manifest = []
     bad = []
     for i, (s, e, label, cls) in enumerate(merged, 1):
-        text, body_start = build_chunk(lines, pre_end, s, e, cls)
+        if whole_file:
+            # 整块就是源文件本身：前导区即全文，不能再走 build_chunk 拼一遍
+            text = src_text if src_text.endswith("\n") else src_text + "\n"
+            body_start = 1
+        else:
+            text, body_start = build_chunk(lines, pre_end, s, e, cls)
         try:
             ast.parse(text)
         except SyntaxError as ex:
@@ -262,16 +293,17 @@ def main(argv=None) -> int:
             print(f"   #{b['idx']} {b['symbol']}: {b['error']}", file=sys.stderr)
 
     mp = out / "manifest.json"
-    mp.write_text(json.dumps(
-        {"schema": MANIFEST_SCHEMA,
-         "source": src.name, "source_lines": len(lines),
-         "language": LANGUAGE,
-         "chunker": {"name": CHUNKER_NAME, "version": CHUNKER_VERSION},
-         "preamble_lines": pre_end, "chunks": manifest,
-         "failed": len(bad),
-         # 明细而不只是计数：README 说 manifest 会标出缺口，那就真标出来
-         "failed_detail": bad},
-        ensure_ascii=False, indent=2), encoding="utf-8")
+    top = {"schema": MANIFEST_SCHEMA,
+           "source": src.name, "source_lines": len(lines),
+           "language": LANGUAGE,
+           "chunker": {"name": CHUNKER_NAME, "version": CHUNKER_VERSION},
+           "preamble_lines": pre_end, "chunks": manifest,
+           "failed": len(bad),
+           # 明细而不只是计数：README 说 manifest 会标出缺口，那就真标出来
+           "failed_detail": bad}
+    if skipped:
+        top["skipped"] = skipped
+    mp.write_text(json.dumps(top, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\nmanifest → {mp}")
     return 0 if not bad else 1
 
