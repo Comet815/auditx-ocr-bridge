@@ -77,7 +77,10 @@
    待小凛确认后升级 grammar 修；Go 0 块文件：小凛全仓量
    moby@8955d8d 5,662 个 Go 文件里 160 个 0 块（含 4 个 cgo，
    C 代码全在注释里；缪斯样本里的 3 个只是抽样数），PR #23
-   整文件兜底一块已合（2026-12-04，缪斯复核通过）；Go token 哨兵
+   整文件兜底一块已合（2026-12-04，缪斯复核通过）；Java 同形
+   洞 PR #24 已合（petclinic 23 个 package-info.java 整文件
+   成块；真只有 package 的 0 块在 manifest 写明
+   skipped=no_reviewable_units，缪斯复核通过）；Go token 哨兵
    1,614,600 个 token 丢失 65——已修（PR #21）：切词器把文档
    注释的反引号当跨行原始串的假阳性，解析器无丢失；计数法升
    uncovered-v2 后该文件读数 149,935 个 token、丢失 0（v1 为
