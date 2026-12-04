@@ -87,7 +87,12 @@
    5 个文件逐个复现）；Java 同形
    洞 PR #24 已合（petclinic 23 个 package-info.java 整文件
    成块；真只有 package 的 0 块在 manifest 写明
-   skipped=no_reviewable_units，缪斯复核通过）；Go token 哨兵
+   skipped=no_reviewable_units，缪斯复核通过）；Python 同形
+   洞 PR #29 已合（2026-12-04，审查庭 PyGoat 校准案撞出：
+   只有模块级语句的文件整文件当前导、0 块静默，settings.py
+   的硬编码密钥就这样漏审；修法同口径——有语句或注释整文件
+   成块、只剩空行才 0 块 + skipped，Z 组测试钉住，PyGoat
+   全仓复跑 93→113 块）；Go token 哨兵
    1,614,600 个 token 丢失 65——已修（PR #21）：切词器把文档
    注释的反引号当跨行原始串的假阳性，解析器无丢失；计数法升
    uncovered-v2 后该文件读数 149,935 个 token、丢失 0（v1 为
