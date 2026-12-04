@@ -135,6 +135,17 @@ def spec_label(decl_node, spec_type: str, src_bytes: bytes) -> str:
     return spec_type.replace("_spec", "")
 
 
+def _any_comment(root) -> bool:
+    """树里有没有注释节点（Go 的包文档注释挂在 package 子句下，不在顶层）。"""
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if node.type == "comment":
+            return True
+        stack.extend(node.children)
+    return False
+
+
 def collect_items(src_text: str, max_lines: int = DEFAULT_MAX_LINES):
     """→ (items, preamble_end)；items 的 class 恒为 None（Go 不补头）"""
     src_bytes = src_text.encode("utf-8")
@@ -170,13 +181,15 @@ def collect_items(src_text: str, max_lines: int = DEFAULT_MAX_LINES):
             _, e = node_lines(node)
             items.append((s, e, node.type.replace("_declaration", ""), None))
     if not items:
-        # 一个可审单元都没有：典型是 cgo 文件的 C 前言 + `import "C"`，
-        # 或 doc.go 这种纯注释文件。以前这里返回空、manifest 写 chunks=[]，
-        # 跟「审过、没问题」分不出来（2026-12-04 moby 上 160 个文件，
-        # 其中 4 个是 cgo，C 代码全在注释里）。整文件作一块，防 0 块逃审
-        # （同 chunk_js 的兜底；package/import 单独成块解析不了，整文件可以）。
+        # 一个可审单元都没有——典型是 cgo 文件的 C 前言、doc.go、只有 build tag
+        # 的占位文件。只要还有 package/import 之外的东西（注释也算：cgo 的 C
+        # 代码、包的文档注释都写在注释里）就整文件作一块，防 0 块逃审
+        # （同 chunk_js 的兜底）。注意 Go 的包文档注释挂在 package 子句下，
+        # 不在顶层，所以要往树里找。
         lines = src_text.splitlines()
-        if lines:
+        rest = any(n.type not in ("package_clause", "import_declaration")
+                   for n in kids)
+        if lines and (rest or _any_comment(root)):
             items.append((1, len(lines), "whole", None))
     if not items:
         return [], len(src_text.splitlines())
@@ -357,6 +370,9 @@ def main(argv=None) -> int:
            "failed": len(bad),
            "failed_detail": bad,
            "token_loss": token_loss}
+    if not manifest:
+        # 0 块必须显式说明原因：否则下游分不清「没东西可审」和「切分静默失败」
+        top["skipped"] = "no_reviewable_units"
     mp.write_text(json.dumps(top, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\nmanifest → {mp}")
     return 0 if not bad else 1
