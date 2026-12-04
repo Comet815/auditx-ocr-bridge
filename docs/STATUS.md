@@ -71,13 +71,17 @@
    traceback 0；JS 的 UMD 五个文件已修——根因是回退路径切出只含
    IIFE 开口行的碎片块、failed 为假阳性，PR #19 已合（2026-12-04，
    回退分支只跳 empty_statement，chunk_ts 同修，小凛复核通过）；
-   TS 5 个文件撞 grammar 上限——缪斯已定性为 grammar 旧
-   （`in`/`out` 型变标注是 TS 4.7、`export type * from` 是
-   TS 5.0 的语法，本机 tree_sitter_typescript 0.23.2 不认），
-   待小凛确认后升级 grammar 修；Go 0 块文件：小凛全仓量
-   moby@8955d8d 5,662 个 Go 文件里 160 个 0 块（含 4 个 cgo，
-   C 代码全在注释里；缪斯样本里的 3 个只是抽样数），PR #23
-   整文件兜底一块已合（2026-12-04，缪斯复核通过）；Java 同形
+   TS 5 个文件撞 grammar 上限——grammar 缺 `in`/`out` 型变
+   标注（TS 4.7）与 `export type * from`（TS 5.0），且
+   0.23.2 已是上游最新版、无版可升（小凛查实，上游 issue
+   开着）；Joe 拍板路径 B，PR #25 已开（解析失败整文件成块
+   + manifest 标 unparsed=parse_error），待小凛复核；Go 0 块文件：小凛全仓量
+   moby@8955d8d 5,662 个 Go 文件里 160 个 0 块（缪斯样本里的
+   3 个只是抽样数），PR #23 已合（2026-12-04）：155 个有注释
+   或内容的（含 4 个 cgo，C 代码全在注释里）整文件成块，剩 5 个
+   真只有 package 一行，0 块但 manifest 写明
+   skipped=no_reviewable_units；缪斯在最终头 8006973 上复跑
+   确认（先前复核量的是收窄前的第一版头，已更正）；Java 同形
    洞 PR #24 已合（petclinic 23 个 package-info.java 整文件
    成块；真只有 package 的 0 块在 manifest 写明
    skipped=no_reviewable_units，缪斯复核通过）；Go token 哨兵
