@@ -654,6 +654,27 @@ def test_symbol_dispatch(tmp):
     except SystemExit as e:
         check("M8 Go 内置名算已定义（len/string/nil）", False, str(e)[:60])
 
+    # 0 块逃审（2026-12-04 moby 的 cgo 文件）：只有 package/import/C 前言的文件
+    # 以前 rc=0、chunks=[]，与「审过没问题」分不出来。现在整文件作一块。
+    cgo = tmp / "nsenter.go"
+    cgo_text = ('//go:build linux && cgo\n\npackage nsenter\n\n/*\n'
+                '#cgo CFLAGS: -Wall\nextern void nsexec();\n*/\nimport "C"\n')
+    cgo.write_text(cgo_text, encoding="utf-8")
+    cgo_out = tmp / "cgo_chunks"
+    r = subprocess.run([sys.executable, str(ROOT / "chunk_go.py"),
+                        str(cgo), "--out", str(cgo_out), "--no-git"],
+                       capture_output=True, text=True)
+    try:
+        cman = json.loads((cgo_out / "manifest.json").read_text(encoding="utf-8"))
+        ok = (r.returncode == 0 and len(cman["chunks"]) == 1
+              and cman["chunks"][0]["start_line"] == 1
+              and cman["chunks"][0]["end_line"] == len(cgo_text.splitlines()))
+        check("M10 只有 package/import/C 前言的文件不许 0 块", ok,
+              f"rc={r.returncode} chunks={len(cman.get('chunks', []))} "
+              f"err={r.stderr[:120]}")
+    except (OSError, ValueError) as e:
+        check("M10 只有 package/import/C 前言的文件不许 0 块", False, str(e)[:60])
+
     rs2 = tmp / "prelude.rs"
     rs2.write_text("pub fn f(v: Option<u8>) -> Vec<u8> { Vec::new() }\n",
                    encoding="utf-8")
