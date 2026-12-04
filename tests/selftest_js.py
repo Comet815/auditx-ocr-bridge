@@ -805,6 +805,107 @@ def main() -> int:
         check("X7 JSX 里用到的未定义组件不算定义（Widget 不收）",
               "Widget" not in xgot)
 
+    # ── U 节：UMD 回退碎片回归（2026-12-04 七语言公开回归发现） ──────────
+    # 无函数/类可切时走回退分支：顶层节点各成一单元。UMD 文件的行首 `;`
+    # 是 empty_statement，与 IIFE 同行同起点，行切片切不开——注释 + `;`
+    # 被并成碎片块，只含 IIFE 的开口行，重解析必 ERROR，manifest 记
+    # failed=1（假阳性：全文其实都在后面的大块里）。修法见 chunk_js
+    # collect_items 回退分支：跳过 comment / empty_statement 节点。
+    UMD_LINES = [
+        "// Copyright (c) 2026 Example Co.",
+        "// Released under the MIT license.",
+        ";(function (global, factory) {",
+        "  global.Widget = factory();",
+        "}(typeof self !== 'undefined' ? self : this, function () {",
+        "  'use strict';",
+        "  var VERSION = '1.0.0'; // MARK_UMD_VERSION",
+        "  function createWidget() { return { version: VERSION }; }",
+        "  return { createWidget: createWidget, VERSION: VERSION };",
+        "}));",
+    ]
+    with tempfile.TemporaryDirectory() as td14:
+        uf = Path(td14) / "umd.js"
+        uf.write_text("\n".join(UMD_LINES) + "\n", encoding="utf-8")
+        uout = Path(td14) / ".chunks"
+        r = subprocess.run(
+            [sys.executable, str(CHUNK_JS), str(uf), "--out", str(uout),
+             "--max-lines", "6", "--no-git"],
+            capture_output=True, text=True)
+        check("U1 UMD 行首分号退出码 0", r.returncode == 0,
+              f"rc={r.returncode} stderr={r.stderr.strip()[:200]}")
+        if r.returncode == 0:
+            uman = json.loads((uout / "manifest.json").read_text("utf-8"))
+            check("U2 UMD failed=0 且有块",
+                  uman.get("failed") == 0 and len(uman["chunks"]) >= 1,
+                  str(uman.get("failed_detail")))
+            for c in uman["chunks"]:
+                cl = (uout / c["file"]).read_text(
+                    encoding="utf-8").splitlines()
+                check(f"U3 body 逐字相等 {c['file']}",
+                      cl[c["body_start"] - 1:
+                         c["body_start"] - 1 + c["n_lines"]]
+                      == UMD_LINES[c["start_line"] - 1: c["end_line"]])
+            mline = next(i for i, ln in enumerate(UMD_LINES, 1)
+                         if "MARK_UMD_VERSION" in ln)
+            owner = next((c for c in uman["chunks"]
+                          if c["start_line"] <= mline <= c["end_line"]), None)
+            check("U4 MARK_UMD_VERSION 有块认领", owner is not None)
+            if owner is not None:
+                cl = (uout / owner["file"]).read_text(
+                    encoding="utf-8").splitlines()
+                cline = next(i for i, ln in enumerate(cl, 1)
+                             if "MARK_UMD_VERSION" in ln)
+                check("U5 MARK_UMD_VERSION 回映偏移 0",
+                      cline - owner["body_start"] + owner["start_line"]
+                      == mline)
+
+    # 纯常量模块是回退分支的原用例：修 UMD 不许把这条路弄坏。
+    CONST_LINES = [
+        "const ALPHA = 1;",
+        "const BETA = { deep: true }; // MARK_CONST_BETA",
+        "const GAMMA = [1, 2, 3];",
+    ]
+    with tempfile.TemporaryDirectory() as td15:
+        kf = Path(td15) / "consts.js"
+        kf.write_text("\n".join(CONST_LINES) + "\n", encoding="utf-8")
+        kout = Path(td15) / ".chunks"
+        r = subprocess.run(
+            [sys.executable, str(CHUNK_JS), str(kf), "--out", str(kout),
+             "--no-git"],
+            capture_output=True, text=True)
+        check("U6 纯常量模块退出码 0", r.returncode == 0,
+              f"rc={r.returncode} stderr={r.stderr.strip()[:200]}")
+        if r.returncode == 0:
+            kman = json.loads((kout / "manifest.json").read_text("utf-8"))
+            mline = next(i for i, ln in enumerate(CONST_LINES, 1)
+                         if "MARK_CONST_BETA" in ln)
+            check("U7 纯常量 failed=0 且标记行有块认领",
+                  kman.get("failed") == 0
+                  and any(c["start_line"] <= mline <= c["end_line"]
+                          for c in kman["chunks"]),
+                  str(kman.get("failed_detail")))
+
+    # 纯注释文件：回退分支跳过 comment 后不许落到 0 块静默逃过审查。
+    COMMENT_LINES = [
+        "// 只有注释的文件",
+        "// 没有任何代码",
+    ]
+    with tempfile.TemporaryDirectory() as td16:
+        nf = Path(td16) / "notes.js"
+        nf.write_text("\n".join(COMMENT_LINES) + "\n", encoding="utf-8")
+        nout = Path(td16) / ".chunks"
+        r = subprocess.run(
+            [sys.executable, str(CHUNK_JS), str(nf), "--out", str(nout),
+             "--no-git"],
+            capture_output=True, text=True)
+        check("U8 纯注释文件退出码 0", r.returncode == 0,
+              f"rc={r.returncode} stderr={r.stderr.strip()[:200]}")
+        if r.returncode == 0:
+            nman = json.loads((nout / "manifest.json").read_text("utf-8"))
+            check("U9 纯注释 failed=0 且至少一块（不静默逃审）",
+                  nman.get("failed") == 0 and len(nman["chunks"]) >= 1,
+                  f"chunks={len(nman.get('chunks', []))}")
+
     print(f"\n通过 {len(PASSES)} · 失败 {len(FAILS)}")
     return 0 if not FAILS else 1
 
