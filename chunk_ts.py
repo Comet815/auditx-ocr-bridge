@@ -401,6 +401,12 @@ def main(argv=None) -> int:
     # 真损坏文件走同一条路、同一种标记。审代码不是切代码：切不开 ≠ 不看。
     parse_failed = has_error(parse_ts(src_text, lang).root_node)
     lines = src_text.splitlines()
+    if parse_failed and not lines:
+        # 防御分支：空文本解析不出 ERROR，实际到不了这里；真到了也别
+        # 造一个 1..0 行的空块（小凛复核 #25 指出）。
+        print("源文件解析有 ERROR 节点且内容为空，无法产出整文件块",
+              file=sys.stderr)
+        return 2
     if parse_failed:
         print("源文件解析有 ERROR 节点（grammar 不支持的语法或真损坏）："
               "整文件作一块，manifest 标 unparsed=parse_error",
