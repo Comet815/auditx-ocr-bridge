@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""token_loss.py 的回归：口径（uncovered-v1）与真实 Go 文件上的读数。
+"""token_loss.py 的回归：口径（uncovered-v2）与真实 Go 文件上的读数。
 
 为什么要有这个文件：token_loss 是新度量，一旦切词或覆盖判定写歪，
 manifest 会安静地报告一个错的数——而它存在的意义就是让「解析器吞了多少」
@@ -104,14 +104,17 @@ def main() -> int:
         check("10 合法 Go 文件 tokens_lost == 0", got["tokens_lost"] == 0,
               f"{fixture.name}: {got}")
         check("11 合法 Go 文件总数 > 0", got["tokens_total"] > 0, f"got={got}")
-        check("12 method 字段写的是 uncovered-v1",
-              got["method"] == "uncovered-v1", f"got={got}")
+        check("12 method 字段写的是 uncovered-v2",
+              got["method"] == "uncovered-v2", f"got={got}")
         # 13 是基线等值断言（与缪斯 2026-12-03 对账定的口径）：不套「只升不降」，
         # 升和降都要红——降到 0 也可能是切词写歪、什么都算覆盖了。
         # 改这个数必须在 PR 里署名说明为什么。
-        check("14 fixture 基线：210 个 token / 丢失 0（升也红降也红）",
-              got["tokens_total"] == 210 and got["tokens_lost"] == 0,
-              f"基线 210/0，实测 {got['tokens_total']}/{got['tokens_lost']}")
+        # 2026-12-04 v2 改基线 210 → 212（缪斯）：sample.go 第 4 行注释里有
+        # 一对 Markdown 反引号（`package`），v1 把它整体算 1 个 token，
+        # v2 按普通符号切成 3 个（`、package、`），+2；丢失仍 0。
+        check("14 fixture 基线：212 个 token / 丢失 0（升也红降也红）",
+              got["tokens_total"] == 212 and got["tokens_lost"] == 0,
+              f"基线 212/0，实测 {got['tokens_total']}/{got['tokens_lost']}")
 
         # ── 4. chunk_go 真跑：manifest 里必须有这个字段（缪斯定的底线）──
         import json
@@ -129,6 +132,63 @@ def main() -> int:
                   r.returncode == 0 and field is not None
                   and field.get("state") != "unmeasured",
                   f"rc={r.returncode} field={field} err={r.stderr.strip()[:200]}")
+
+    # ── 5. 反引号假阳性（uncovered-v2，2026-12-04） ────────────────────
+    # 文档注释里的 Markdown 反引号不是 Go 原始串：v1 把反引号一律放行
+    # 跨行，注释里成对的反引号若被换行拆开，跨度就吞掉中间的注释行、
+    # 甚至后文代码，拼成跨叶大 token 记成丢失（moby control.pb.go
+    # 145,616 token 假丢 65 的机制）。v2 只在语法树里真有
+    # raw_string_literal 起点时才许反引号跨行。
+    def measure_src(src: str) -> dict:
+        raw = src.encode("utf-8")
+        return token_loss.measure(parse_go(src).root_node, raw)
+
+    got = measure_src(
+        "package demo\n"
+        "\n"
+        "// The `CreateResource\n"
+        "// Request` type starts a run.\n"
+        "func Get() int { return 1 }\n")
+    check("16 注释里跨行成对的反引号不吞行（lost=0）",
+          got["tokens_lost"] == 0, f"got={got}")
+
+    got = measure_src(
+        "package demo\n"
+        "\n"
+        "// Use `Mode to configure the client.\n"
+        "// The client applies it at startup.\n"
+        "func Get() int { return 1 }\n")
+    check("17 注释里落单的反引号不吞后文代码（lost=0）",
+          got["tokens_lost"] == 0, f"got={got}")
+
+    raw_src = ("package demo\n"
+               "\n"
+               "var S = `line one\n"
+               "line two`\n")
+    got = measure_src(raw_src)
+    check("18 合法跨行原始串不丢（lost=0）",
+          got["tokens_lost"] == 0, f"got={got}")
+    raw_bytes = raw_src.encode("utf-8")
+    tree = parse_go(raw_src)
+    starts = set()
+    stack = [tree.root_node]
+    while stack:
+        nd = stack.pop()
+        if getattr(nd, "type", None) == "raw_string_literal":
+            starts.add(nd.start_byte)
+        stack.extend(nd.children)
+    toks = token_loss.tokenize(raw_bytes, starts)
+    check("19 跨行原始串在 tokenize 里仍算一个 token",
+          any(raw_bytes[s:e] == b"`line one\nline two`" for s, e in toks),
+          f"toks={[raw_bytes[s:e] for s, e in toks]}")
+
+    got = measure_src(
+        "package demo\n"
+        "\n"
+        "var S = `a \"quoted\" b`\n"
+        "func Get() int { return 1 }\n")
+    check("20 原始串里带引号不误伤（lost=0）",
+          got["tokens_lost"] == 0, f"got={got}")
 
     print(f"\n通过 {len(PASSES)} · 失败 {len(FAILS)}")
     return 1 if FAILS else 0
