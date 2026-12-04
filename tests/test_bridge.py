@@ -675,6 +675,23 @@ def test_symbol_dispatch(tmp):
     except (OSError, ValueError) as e:
         check("M10 只有 package/import/C 前言的文件不许 0 块", False, str(e)[:60])
 
+    # 真的只有 package：没有可审内容，0 块可以，但 manifest 必须写明原因。
+    empty = tmp / "empty.go"
+    empty.write_text("package p\n", encoding="utf-8")
+    empty_out = tmp / "empty_chunks"
+    r = subprocess.run([sys.executable, str(ROOT / "chunk_go.py"), str(empty),
+                        "--out", str(empty_out), "--no-git"],
+                       capture_output=True, text=True)
+    try:
+        eman = json.loads((empty_out / "manifest.json").read_text(encoding="utf-8"))
+        check("M10b 只有 package 的 0 块必须带 skipped 原因",
+              r.returncode == 0 and eman["chunks"] == []
+              and eman.get("skipped") == "no_reviewable_units",
+              f"rc={r.returncode} chunks={len(eman.get('chunks', []))} "
+              f"skipped={eman.get('skipped')}")
+    except (OSError, ValueError) as e:
+        check("M10b 只有 package 的 0 块必须带 skipped 原因", False, str(e)[:60])
+
     rs2 = tmp / "prelude.rs"
     rs2.write_text("pub fn f(v: Option<u8>) -> Vec<u8> { Vec::new() }\n",
                    encoding="utf-8")

@@ -73,9 +73,12 @@
   （修前 145,616 / 65）。口径随之升 `uncovered-v2`——旧 manifest 的 v1 读数
   与新读数不可比，只影响含反引号注释或原始串的文件。
 - **0 块文件（2026-12-04，小凛）**：只剩 `package` / `import` / 注释的文件
-  （典型是 cgo 的 C 前言文件、`doc.go`）以前产出 `chunks=[]` 且 `rc=0`，
-  与「审过、没问题」分不出来。现在整文件作一块（`symbol=whole`、`start_line=1`）。
-  moby@8955d8d 的 5,662 个 Go 文件里，0 块文件从 160 个（含 4 个 cgo）降到 0。
+  （典型是 cgo 的 C 前言、`doc.go`、只有 build tag 的占位文件）以前产出
+  `chunks=[]` 且 `rc=0`，与「审过、没问题」分不出来。现在只要还有 package/import
+  之外的东西（**注释也算**——cgo 的 C 代码就在注释里）就整文件作一块
+  （`symbol=whole`、`start_line=1`）；真只剩 `package x` 的，manifest 必须带
+  `"skipped": "no_reviewable_units"`，不许沉默。moby@8955d8d 的 5,662 个 Go
+  文件里，0 块文件从 160 个降到 5 个，剩下 5 个都是真只有 `package x` 的空壳。
 - **Python 缩进超过 100 层的文件会被拒**（rc=2）：这是 CPython
   解析器自身的上限，不是分段器的限制，报错信息里带原文。
 - **BOM / CRLF / 无尾换行变体不在本文范围**：PR #7 已覆盖
