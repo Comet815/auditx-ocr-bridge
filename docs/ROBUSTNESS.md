@@ -79,6 +79,13 @@
   （`symbol=whole`、`start_line=1`）；真只剩 `package x` 的，manifest 必须带
   `"skipped": "no_reviewable_units"`，不许沉默。moby@8955d8d 的 5,662 个 Go
   文件里，0 块文件从 160 个降到 5 个，剩下 5 个都是真只有 `package x` 的空壳。
+- **Python 只有模块级语句的文件（2026-12-04，缪斯，PR #29）**：没有顶层
+  def/class 的文件（典型是 Django 的 `settings.py`、`urls.py`）以前整文件
+  被当前导、产出 0 块且 rc=0，与「审过、没问题」分不出来——PyGoat 的
+  settings.py 里硬编码的 SECRET_KEY 就这样漏过审查。现在有语句（导入、
+  赋值、表达式都算）或有注释就整文件作一块（`symbol=whole`）；只剩空行
+  才 0 块，manifest 写明 `skipped=no_reviewable_units`。口径与 Go/Java
+  的 0 块兜底一致。
 - **TS 解析失败整文件成块（2026-12-04，缪斯，PR #25）**：`tree_sitter_typescript`
   0.23.2 已是上游最新版，grammar 缺型变标注（TS 4.7）与 `export type *`
   （TS 5.0），上游 issue #370/#360 开着、无版可升。chunk_ts 以前对这类
