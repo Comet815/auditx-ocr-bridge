@@ -88,6 +88,18 @@ def main() -> int:
     check("19 跨行原始串不丢", got_rs["tokens_lost"] == 0,
           f"got={got_rs}")
 
+    # 成对但被换行拆开的反引号（moby 那段的实际形状），一开一闭各在相邻两行。
+    pair = (b"package p\n\n// The `CreateResource\n// Request` type starts a run.\n"
+            b"func A() int {\n\treturn 1\n}\n")
+    root_pair = parse_go(pair.decode()).root_node
+    check("20 跨行的成对反引号不吞行",
+          token_loss.measure(root_pair, pair)["tokens_lost"] == 0)
+
+    # 原始串里带引号也不能误伤（v1 就存在的边界，v2 不许弄坏）。
+    q = b'package p\n\nvar S = `a "quoted" b`\nfunc A() int {\n\treturn 1\n}\n'
+    check("21 原始串里带引号不丢",
+          token_loss.measure(parse_go(q.decode()).root_node, q)["tokens_lost"] == 0)
+
     # ── 2. 覆盖判定：区间数学 ──────────────────────────────────────────
     src = b"ab cd ef"
     root = FakeNode(0, 8, [FakeNode(0, 2), FakeNode(3, 5)])
