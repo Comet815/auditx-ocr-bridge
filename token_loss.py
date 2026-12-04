@@ -4,7 +4,7 @@
 为什么要它：部分语言的解析器在错误恢复时**不产 ERROR 节点**，坏 token 被
 解析器自己吞掉，`has_error` 闸门照样通过、分块照常产出。丢了多少此前不可见。
 
-口径（method = "uncovered-v1"）：
+口径（method = "uncovered-v2"）：
 
 - **token** 由本文件 `tokenize()` 切：空白分隔；引号串（" ' `）整体算一个；
   标识符/数字（含 UTF-8，所以中文标识符也成立）整段算一个；其余符号逐个算一个。
@@ -27,14 +27,21 @@
 - 只认引号，不认 Go 的反引号原始串里还有引号这类嵌套（按第一个闭引号切断）；
   切歪只会让 token 数偏多，不会让 lost 假阳性。
 - `"` 与 `'` 不跨行：注释里的撇号（`can't`）曾让切词从一行吞到下一处撇号，
-  在 gin 语料上刷出 169 个假「丢失」；现在遇到换行就收尾，反引号仍允许跨行。
+  在 gin 语料上刷出 169 个假「丢失」；现在遇到换行就收尾。
+- 反引号只在真原始串处跨行（v2，2026-12-04）：v1 把反引号一律当 Go 原始串
+  放行跨行，文档注释里的 Markdown 反引号（`` `Name` ``）被换行拆开时就吞掉
+  中间行、拼成跨叶大 token 记成假丢失（moby control.pb.go 假丢 65）。v2 起
+  `measure()` 把树里 raw_string_literal 的起始字节传给 `tokenize()`，只在
+  那些位置许反引号跨行，其余反引号按普通符号逐个算。**跨版本不可比**：
+  v1 在含注释反引号的文件上 tokens_total 偏低（被吞的真 token 没单独计数），
+  与 v2 的读数不要直接比大小，比对先看 method。
 - 一个 token 跨在「覆盖区/未覆盖区」边界上时按丢失算（保守，宁可多报）。
 """
 from __future__ import annotations
 
 import bisect
 
-METHOD = "uncovered-v1"
+METHOD = "uncovered-v2"
 
 # 度量本身失败时的形状（2026-12-03 与缪斯对账后定）：
 # 不用「省略字段」冒充没事——manifest 会脱离 stderr 独自存活，下游看到字段缺失
@@ -48,8 +55,14 @@ def _is_ident(b: int) -> bool:
             or b in (0x5F, 0x24) or b >= 0x80)
 
 
-def tokenize(data: bytes) -> list[tuple[int, int]]:
-    """把源文件切成 (start, end) 半开区间。空白不产 token。"""
+def tokenize(data: bytes, raw_starts: set[int] | None = None) -> list[tuple[int, int]]:
+    """把源文件切成 (start, end) 半开区间。空白不产 token。
+
+    raw_starts：真原始串（raw_string_literal）的起始字节集合，给了才认
+    反引号跨行——只在集合里的位置，反引号才开原始串；其余反引号（多半
+    在注释里）按普通符号逐个算。不传（None）保持 v1 旧行为：反引号一律
+    放行跨行。measure() 总是传，旧行为只留给直接调 tokenize 的老调用方。
+    """
     out: list[tuple[int, int]] = []
     i, n = 0, len(data)
     while i < n:
@@ -58,7 +71,8 @@ def tokenize(data: bytes) -> list[tuple[int, int]]:
             i += 1
             continue
         start = i
-        if b in (0x22, 0x27, 0x60):          # " ' `
+        if b in (0x22, 0x27) or (b == 0x60
+                                 and (raw_starts is None or start in raw_starts)):
             quote = b
             i += 1
             while i < n:
@@ -109,9 +123,21 @@ def _merge(ranges: list[tuple[int, int]]) -> list[tuple[int, int]]:
     return [(s, e) for s, e in merged]
 
 
+def _raw_string_starts(root) -> set[int]:
+    """树里所有 raw_string_literal 节点的起始字节（v2 切词的放行名单）。"""
+    out: set[int] = set()
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if getattr(node, "type", None) == "raw_string_literal":
+            out.add(node.start_byte)
+        stack.extend(getattr(node, "children", ()) or ())
+    return out
+
+
 def measure(root, data: bytes) -> dict:
     """返回写进 manifest 的 token_loss 对象。root 是整份源文件的树根。"""
-    tokens = tokenize(data)
+    tokens = tokenize(data, _raw_string_starts(root))
     covers = _merge(leaf_ranges(root))
     starts = [s for s, _ in covers]
     lost = 0
