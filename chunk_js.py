@@ -271,8 +271,23 @@ def collect_items(src_text: str, max_lines: int = DEFAULT_MAX_LINES):
         # 或 SFC 的 <script setup> 里全是 import 与数据。
         # 这时**不能返回空**——空 = 这个文件静默逃过审查，谁也不知道它没被看过。
         # 退化策略：把顶层语句各自当单元，交给 merge_items 合并到 max_lines。
+        # 但 empty_statement 不单独成单元（2026-12-04 UMD 回归）：
+        # UMD 的行首 `;` 是 empty_statement，与它守护的 IIFE 同行同起点，
+        # 行切片切不开——它和 license 注释并成的碎片块只含 IIFE 开口行，
+        # 重解析必 ERROR，failed 记成假阳性。跳过它不丢任何文本：行首
+        # `;` 随同行的语句进块；独占一行的 `;` 该行不进任何块，但该行
+        # 本就无文本内容。注释不跳过——注释行同为单元，覆盖口径与主
+        # 路径一致（小凛复核 PR #19 指出：跳注释会让大注释块在合并窗
+        # 之外落出所有块，覆盖 2/202 vs 主路径 202/202）。
         for node in kids:
+            if node.type == "empty_statement":
+                continue
             s0, e0 = node_lines(node)
+            items.append((s0, e0, "top", None))
+        if not items and kids:
+            # 文件只有空语句：整文件作一块，仍不许静默逃审。
+            s0, _ = node_lines(kids[0])
+            _, e0 = node_lines(kids[-1])
             items.append((s0, e0, "top", None))
     if not items:
         return [], len(src_text.splitlines())

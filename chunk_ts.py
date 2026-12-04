@@ -264,8 +264,18 @@ def collect_items(src_text: str, max_lines: int = DEFAULT_MAX_LINES, lang=None):
     if not items:
         # 没有可切单元时不能返回空——空 = 静默逃过审查。
         # 退化：顶层语句各自当单元，交给 merge_items 合并（同 chunk_js）。
+        # empty_statement 不单独成单元（同 chunk_js 的 UMD 回归）：行首
+        # `;` 与它守护的语句同行同起点，行切片切不开，会切出只含开口
+        # 行的碎片块记成假阳性 failed。注释仍成单元，保覆盖口径一致。
         for node in kids:
+            if node.type == "empty_statement":
+                continue
             s0, e0 = node_lines(node)
+            items.append((s0, e0, "top", None))
+        if not items and kids:
+            # 文件只有空语句：整文件作一块，仍不许静默逃审。
+            s0, _ = node_lines(kids[0])
+            _, e0 = node_lines(kids[-1])
             items.append((s0, e0, "top", None))
     if not items:
         return [], len(src_text.splitlines())
