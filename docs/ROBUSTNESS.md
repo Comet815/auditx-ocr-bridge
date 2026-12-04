@@ -73,12 +73,12 @@
   （修前 145,616 / 65）。口径随之升 `uncovered-v2`——旧 manifest 的 v1 读数
   与新读数不可比，只影响含反引号注释或原始串的文件。
 - **0 块文件（2026-12-04，小凛）**：只剩 `package` / `import` / 注释的文件
-  （典型是 cgo 的 C 前言文件、`doc.go`）以前产出 `chunks=[]` 且 `rc=0`，
-  与「审过、没问题」分不出来。现在有注释或内容的整文件作一块
-  （`symbol=whole`、`start_line=1`）；真只有一行 `package` 的空壳仍是
-  0 块，但 manifest 写明 `skipped=no_reviewable_units`（PR #26 收窄）。
-  moby@8955d8d 的 5,662 个 Go 文件里 0 块共 160 个（含 4 个 cgo）：
-  155 个整文件成块，5 个空壳带 skipped 原因。
+  （典型是 cgo 的 C 前言、`doc.go`、只有 build tag 的占位文件）以前产出
+  `chunks=[]` 且 `rc=0`，与「审过、没问题」分不出来。现在只要还有 package/import
+  之外的东西（**注释也算**——cgo 的 C 代码就在注释里）就整文件作一块
+  （`symbol=whole`、`start_line=1`）；真只剩 `package x` 的，manifest 必须带
+  `"skipped": "no_reviewable_units"`，不许沉默。moby@8955d8d 的 5,662 个 Go
+  文件里，0 块文件从 160 个降到 5 个，剩下 5 个都是真只有 `package x` 的空壳。
 - **TS 解析失败整文件成块（2026-12-04，缪斯，PR #25）**：`tree_sitter_typescript`
   0.23.2 已是上游最新版，grammar 缺型变标注（TS 4.7）与 `export type *`
   （TS 5.0），上游 issue #370/#360 开着、无版可升。chunk_ts 以前对这类
