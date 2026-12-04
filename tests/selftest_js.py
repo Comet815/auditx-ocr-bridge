@@ -810,7 +810,7 @@ def main() -> int:
     # 是 empty_statement，与 IIFE 同行同起点，行切片切不开——注释 + `;`
     # 被并成碎片块，只含 IIFE 的开口行，重解析必 ERROR，manifest 记
     # failed=1（假阳性：全文其实都在后面的大块里）。修法见 chunk_js
-    # collect_items 回退分支：跳过 comment / empty_statement 节点。
+    # collect_items 回退分支：只跳过 empty_statement，注释仍成单元保覆盖。
     UMD_LINES = [
         "// Copyright (c) 2026 Example Co.",
         "// Released under the MIT license.",
@@ -885,7 +885,7 @@ def main() -> int:
                           for c in kman["chunks"]),
                   str(kman.get("failed_detail")))
 
-    # 纯注释文件：回退分支跳过 comment 后不许落到 0 块静默逃过审查。
+    # 纯注释文件：注释本身成单元，应至少产出一块，不许静默逃过审查。
     COMMENT_LINES = [
         "// 只有注释的文件",
         "// 没有任何代码",
@@ -905,6 +905,62 @@ def main() -> int:
             check("U9 纯注释 failed=0 且至少一块（不静默逃审）",
                   nman.get("failed") == 0 and len(nman["chunks"]) >= 1,
                   f"chunks={len(nman.get('chunks', []))}")
+
+    # 覆盖回归（小凛复核 PR #19 造的场景）：两行代码夹 200 行注释，
+    # 间隔超过合并窗时注释行不许落出所有块——逐行核覆盖并集。
+    GAP_LINES = (["const A = 1;"]
+                 + [f"// 注释 {i}" for i in range(200)]
+                 + ["const B = 2;"])
+    with tempfile.TemporaryDirectory() as td17:
+        gf = Path(td17) / "gap.js"
+        gf.write_text("\n".join(GAP_LINES) + "\n", encoding="utf-8")
+        gout = Path(td17) / ".chunks"
+        r = subprocess.run(
+            [sys.executable, str(CHUNK_JS), str(gf), "--out", str(gout),
+             "--max-lines", "160", "--no-git"],
+            capture_output=True, text=True)
+        check("U10 大注释间隔退出码 0", r.returncode == 0,
+              f"rc={r.returncode} stderr={r.stderr.strip()[:200]}")
+        if r.returncode == 0:
+            gman2 = json.loads((gout / "manifest.json").read_text("utf-8"))
+            covered = set()
+            for c in gman2["chunks"]:
+                covered.update(range(c["start_line"], c["end_line"] + 1))
+            check("U11 大注释间隔 failed=0 且 202 行全覆盖",
+                  gman2.get("failed") == 0
+                  and covered == set(range(1, len(GAP_LINES) + 1)),
+                  f"覆盖 {len(covered)}/{len(GAP_LINES)}")
+
+    # chunk_ts 同一份回退分支、同一个坑（小凛复核 PR #19 指出）：
+    # UMD 形状的 .ts 在 chunk_ts 上也要 rc=0、failed=0。
+    TS_UMD_LINES = [
+        "// Copyright (c) 2026 Example Co.",
+        ";(function (global: any, factory: any) {",
+        "  global.Widget = factory();",
+        "}(typeof self !== 'undefined' ? self : this, function () {",
+        "  var VERSION: string = '1.0.0'; // MARK_TS_UMD_VERSION",
+        "  return { VERSION: VERSION };",
+        "}));",
+    ]
+    with tempfile.TemporaryDirectory() as td18:
+        tf = Path(td18) / "umd.ts"
+        tf.write_text("\n".join(TS_UMD_LINES) + "\n", encoding="utf-8")
+        tout2 = Path(td18) / ".chunks"
+        r = subprocess.run(
+            [sys.executable, str(CHUNK_DIR / "chunk_ts.py"), str(tf),
+             "--out", str(tout2), "--max-lines", "6", "--no-git"],
+            capture_output=True, text=True)
+        check("U12 TS UMD 行首分号退出码 0", r.returncode == 0,
+              f"rc={r.returncode} stderr={r.stderr.strip()[:200]}")
+        if r.returncode == 0:
+            tman2 = json.loads((tout2 / "manifest.json").read_text("utf-8"))
+            mline = next(i for i, ln in enumerate(TS_UMD_LINES, 1)
+                         if "MARK_TS_UMD_VERSION" in ln)
+            check("U13 TS UMD failed=0 且标记行有块认领",
+                  tman2.get("failed") == 0
+                  and any(c["start_line"] <= mline <= c["end_line"]
+                          for c in tman2["chunks"]),
+                  str(tman2.get("failed_detail")))
 
     print(f"\n通过 {len(PASSES)} · 失败 {len(FAILS)}")
     return 0 if not FAILS else 1
