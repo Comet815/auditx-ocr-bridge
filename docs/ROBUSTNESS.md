@@ -79,6 +79,15 @@
   （`symbol=whole`、`start_line=1`）；真只剩 `package x` 的，manifest 必须带
   `"skipped": "no_reviewable_units"`，不许沉默。moby@8955d8d 的 5,662 个 Go
   文件里，0 块文件从 160 个降到 5 个，剩下 5 个都是真只有 `package x` 的空壳。
+- **TS 解析失败整文件成块（2026-12-04，缪斯，PR #25）**：`tree_sitter_typescript`
+  0.23.2 已是上游最新版，grammar 缺型变标注（TS 4.7）与 `export type *`
+  （TS 5.0），上游 issue #370/#360 开着、无版可升。chunk_ts 以前对这类
+  文件 rc=2 整文件拒收（zod v4 四个核心文件 + prettier 的 babel.d.ts
+  永不进审查）；现在整文件作一块，manifest 顶层标
+  `"unparsed": "parse_error"`，rc=0——标记只陈述没解析过去，真损坏文件
+  同路同标记。**此路目前只有 TS 走**：py/js/java/rust 的解析失败仍是
+  rc=2 拒收，按语言不同，明写在此；以后要统一另行裁决。chunk_vue 内嵌
+  script 的解析失败行为未量。
 - **Python 缩进超过 100 层的文件会被拒**（rc=2）：这是 CPython
   解析器自身的上限，不是分段器的限制，报错信息里带原文。
 - **BOM / CRLF / 无尾换行变体不在本文范围**：PR #7 已覆盖
