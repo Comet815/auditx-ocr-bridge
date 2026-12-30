@@ -176,6 +176,46 @@ def main() -> int:
               and next(iter(posted4.values()))["evidence"][0].get("uri") == "src/a.py:4-5",
               f"findings={len(posted4)}")
 
+        # ── P1c Vue 虚拟前导不是源码：对齐空行上的 quote 不附 uri，真 script 行附 ──
+        vue_manifest = td / "vue-manifest.json"
+        vue_manifest.write_text(json.dumps({
+            "schema": "chunk-manifest/2", "language": "vue",
+            "preamble_lines": 19, "synthetic_preamble_lines": 11,
+            "chunks": [{"file": "chunk_01.js", "lines": "20-36",
+                        "body_start": 21, "start_line": 20}],
+        }), encoding="utf-8")
+        ocr_vue = td / "vue.json"
+        ocr_vue.write_text(json.dumps({"session_id": "vue-map", "comments": [
+            {"path": "chunks/chunk_01.js", "start_line": 1, "end_line": 1,
+             "content": "占位行被误报", "existing_code": "// <vue> 占位",
+             "severity": "low", "category": "maintainability"},
+            {"path": "chunks/chunk_01.js", "start_line": 14, "end_line": 14,
+             "content": "真实 script 前导", "existing_code": "const raw = ref('')",
+             "severity": "low", "category": "maintainability"},
+        ]}, ensure_ascii=False), encoding="utf-8")
+        r = run_cli(ocr_vue, ["--post", str(case), "--seat", "S-TEST",
+                              "--chunk-manifest", str(vue_manifest),
+                              "--source-name", "src/a.vue"], eng, td / "record5.jsonl")
+        vue_out = json.loads(r.stdout) if r.stdout.strip().startswith("{") else {}
+        ev5 = [f["evidence"][0] for f in vue_out.get("findings", [])]
+        check("P17 新 Vue manifest：空行占位不附 uri，真 script 前导行附 uri",
+              len(ev5) == 2
+              and "uri" not in ev5[0]
+              and ev5[1].get("uri") == "src/a.vue:14",
+              f"evidence={ev5}")
+        old_vue_manifest = td / "vue-old-manifest.json"
+        old = json.loads(vue_manifest.read_text(encoding="utf-8"))
+        old.pop("synthetic_preamble_lines")
+        old_vue_manifest.write_text(json.dumps(old), encoding="utf-8")
+        r = run_cli(ocr_vue, ["--post", str(case), "--seat", "S-TEST",
+                              "--chunk-manifest", str(old_vue_manifest),
+                              "--source-name", "src/a.vue"], eng, td / "record6.jsonl")
+        old_out = json.loads(r.stdout) if r.stdout.strip().startswith("{") else {}
+        ev6 = [f["evidence"][0] for f in old_out.get("findings", [])]
+        check("P18 旧 Vue manifest 缺占位行数：preamble 保守不附 uri",
+              len(ev6) == 2 and all("uri" not in e for e in ev6),
+              f"evidence={ev6}")
+
         # ── P2 引擎缺失：干净拒绝、零入库 ─────────────────────────────
         record2 = td / "record2.jsonl"
         r = run_cli(ocr, ["--post", str(case), "--seat", "S-TEST"],

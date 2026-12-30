@@ -133,6 +133,7 @@ class ChunkManifest(dict):
         self.language: str | None = None
         self.chunker: dict = {}
         self.preamble_lines: int | None = None
+        self.synthetic_preamble_lines: int | None = None
         self.body_start: dict = {}
 
     def resolve(self, path: str) -> str | None:
@@ -181,6 +182,11 @@ def load_chunk_manifest(path: Path) -> ChunkManifest:
         pl = data.get("preamble_lines")
         if isinstance(pl, int) and pl >= 0:
             m.preamble_lines = pl
+        # Vue SFC 的虚拟源在 <script> 前垫空行对齐 .vue 行号；这些行不是源码。
+        # 老 manifest 没这个字段：对 vue 一律保守，不把 preamble 当可回源证据。
+        sl = data.get("synthetic_preamble_lines")
+        if isinstance(sl, int) and sl >= 0:
+            m.synthetic_preamble_lines = sl
 
     for c in entries:
         if not isinstance(c, dict):
@@ -651,10 +657,17 @@ def convert(ocr_json: dict, source_file: str | None = None,
         # 只有行号确实回映到源文件（含逐字复制的前导区）才附证据 uri。
         # header 指向补出来的 class 头、legacy 是近似映射、unmatched 仍是块路径：
         # 这些位置都不能冒充源文件真值，宁可不附，让 V11 跳过锚点而不是假定位。
+        synthetic = getattr(manifest, "synthetic_preamble_lines", None)
+        preamble_is_source = (
+            status != "preamble"
+            or manifest.language != "vue"
+            or (synthetic is not None and s is not None and s > synthetic)
+        )
         evidence_uri = (
             locator
             if manifest is not None and source_name
             and status in ("remapped", "preamble")
+            and preamble_is_source
             else None
         )
         findings.append({

@@ -43,7 +43,7 @@ OCR 的评价口径和账本的口径不一样，硬塞会直接被 schema 拒�
 |---|---|---|
 | `critical` / `high` / `medium` / `low` | `BLOCKER` / `MAJOR` / `MINOR` / `INFO` | 四档对四档 |
 | `category`（bug / security / performance…） | `dimension`（facts / logic / completeness / security / fit / quality） | 按关键词归类，归不进去落 `quality` |
-| `existing_code` | `evidence: [{kind: "quote", content, uri?}]` | 没有原文时降级为 `{kind:"ref"}`；分段回映可信并给了 `--source-name` 时附 `uri`（如 `settings.py:11-13`），供独立验证器 V11 回源定位；`ref`、补出的类头和近似/未命中行号不附 |
+| `existing_code` | `evidence: [{kind: "quote", content, uri?}]` | 没有原文时降级为 `{kind:"ref"}`；分段回映可信并给了 `--source-name` 时附 `uri`（如 `settings.py:11-13`），供独立验证器 V11 回源定位；`ref`、补出的类头、Vue 为对齐行号垫的空行、近似/未命中行号不附 |
 | `thinking` | **丢弃** | 模型思考链不进账本 |
 
 ---
