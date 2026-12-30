@@ -257,4 +257,5 @@ MIT。上游 [open-code-review](https://github.com/alibaba/open-code-review) 是
 ## 相关
 
 - [AuditX Verifier](https://github.com/Comet815/auditx-verifier) — 账本的独立复核器（V1-V11）
+- [Skills](https://github.com/Comet815/skills) — 同一团队的日常工作方法与技能集：把独立验证、数字有出处、入口先理清的同一套口径用在日常开发工作上
 - [open-code-review](https://github.com/alibaba/open-code-review) — 上游审查工具
