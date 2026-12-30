@@ -120,7 +120,7 @@ def main() -> int:
             check("P6 dimension 映射进账本枚举",
                   a["dimension"] == "logic" and b["dimension"] == "security",
                   f"实际 {a['dimension']}/{b['dimension']}")
-            check("P7 evidence 是 [{kind, content}] 且 kind 合法",
+            check("P7 evidence 是 [{kind, content}] 且 kind 合法（无 manifest 不附 uri）",
                   all(isinstance(x["evidence"], list) and x["evidence"]
                       and all(set(e) == {"kind", "content"}
                               and e["kind"] in ("quote", "calc", "ref", "source")
@@ -136,6 +136,45 @@ def main() -> int:
                   out.get("posted") == 2
                   and out.get("posted_ids") == ["F-FAKE-001", "F-FAKE-002"],
                   f"实际 posted={out.get('posted')} ids={out.get('posted_ids')}")
+
+        # ── P1b 分段回映后，逐字证据带 uri 并原样交给引擎；ref 不附 uri ─────
+        manifest = td / "manifest.json"
+        manifest.write_text(json.dumps({
+            "schema": "chunk-manifest/2",
+            "language": "python",
+            "preamble_lines": 0,
+            "chunks": [{"file": "chunk_01.py", "lines": "1-20",
+                        "body_start": 1, "start_line": 1}],
+        }), encoding="utf-8")
+        ocr_mapped = td / "mapped.json"
+        ocr_mapped.write_text(json.dumps({"session_id": "contract-map", "comments": [
+            {"path": "chunks/chunk_01.py", "start_line": 4, "end_line": 5,
+             "content": "问题一", "existing_code": "x = unsafe()",
+             "severity": "high", "category": "security"},
+            {"path": "chunks/chunk_01.py", "start_line": 7, "end_line": 7,
+             "content": "问题二", "existing_code": "",
+             "severity": "low", "category": "maintainability"},
+        ]}, ensure_ascii=False), encoding="utf-8")
+        record4 = td / "record4.jsonl"
+        r = run_cli(ocr_mapped, ["--post", str(case), "--seat", "S-TEST",
+                                 "--chunk-manifest", str(manifest),
+                                 "--source-name", "src/a.py"], eng, record4)
+        check("P14 带 manifest + source-name 的 --post 退出码 0",
+              r.returncode == 0,
+              f"rc={r.returncode} stderr={r.stderr.strip()[:200]}")
+        recs4 = read_records(record4)
+        mapped_out = json.loads(r.stdout) if r.stdout.strip().startswith("{") else {}
+        check("P15 remapped 的逐字证据带源文件 uri，ref 不附",
+              len(recs4) == 2
+              and recs4[0]["evidence"][0].get("uri") == "src/a.py:4-5"
+              and set(recs4[1]["evidence"][0]) == {"kind", "content"}
+              and recs4[0]["locator"] == "src/a.py:4-5",
+              f"evidence={[x['evidence'][0] for x in recs4]}")
+        posted4 = {x.get("_posted_id"): x for x in mapped_out.get("findings", [])}
+        check("P16 纯转换 stdout 的 evidence 同样带 uri",
+              len(posted4) == 2
+              and next(iter(posted4.values()))["evidence"][0].get("uri") == "src/a.py:4-5",
+              f"findings={len(posted4)}")
 
         # ── P2 引擎缺失：干净拒绝、零入库 ─────────────────────────────
         record2 = td / "record2.jsonl"

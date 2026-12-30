@@ -7,7 +7,9 @@ post_finding 参数，可选直接写进账本。
 三条映射（对应《OCR 接入审查庭实测》里的结论）：
 1. 枚举映射：critical/high/medium/low → BLOCKER/MAJOR/MINOR/INFO
    category → dimension(facts/logic/completeness/security/fit/quality)
-2. 证据转换：existing_code → evidence:[{kind:"quote", content}]
+2. 证据转换：existing_code → evidence:[{kind:"quote", content, uri?}]
+   uri 仅在分段回映可信且指明了源文件（--chunk-manifest + --source-name）时附加，
+   供 auditx-verifier V11 回源定位；无 manifest 或引文来自补出的类头时不假装有位置。
 3. 丢 thinking：模型思考链不进账本
 
 用法：
@@ -85,13 +87,20 @@ def build_locator(c: dict) -> str:
     return path
 
 
-def build_evidence(c: dict, session_id: str | None) -> list[dict]:
+def build_evidence(c: dict, session_id: str | None, uri: str | None = None) -> list[dict]:
     """证据必须有内容。优先用逐字引用的 existing_code；
-    没有的话退化成 ref（老实标注来源是 OCR 会话，不假装是逐字引用）。"""
+    没有的话退化成 ref（老实标注来源是 OCR 会话，不假装是逐字引用）。
+
+    uri 是逐字引文在源文件中的位置（如 settings.py:8 或 settings.py:11-13），
+    只在调用方确认行号已可信回映到 source_name 时传入。ref 不是逐字引文，不附 uri。
+    """
     ev: list[dict] = []
     existing = (c.get("existing_code") or "").strip()
     if existing:
-        ev.append({"kind": "quote", "content": existing})
+        item = {"kind": "quote", "content": existing}
+        if uri:
+            item["uri"] = uri
+        ev.append(item)
     if not ev:
         sid = session_id or "unknown"
         snippet = (c.get("content") or "").strip()
@@ -639,11 +648,20 @@ def convert(ocr_json: dict, source_file: str | None = None,
             status = "no-manifest"
             locator = build_locator(c_norm)
 
+        # 只有行号确实回映到源文件（含逐字复制的前导区）才附证据 uri。
+        # header 指向补出来的 class 头、legacy 是近似映射、unmatched 仍是块路径：
+        # 这些位置都不能冒充源文件真值，宁可不附，让 V11 跳过锚点而不是假定位。
+        evidence_uri = (
+            locator
+            if manifest is not None and source_name
+            and status in ("remapped", "preamble")
+            else None
+        )
         findings.append({
             "dimension": map_dimension(c.get("category")),
             "severity": map_severity(c.get("severity")),
             "claim": claim,
-            "evidence": build_evidence(c, session_id),
+            "evidence": build_evidence(c, session_id, evidence_uri),
             "locator": locator,
             "quote": (c.get("existing_code") or "").strip(),
             "suggestion": (c.get("suggestion_code") or "").strip(),
@@ -855,7 +873,7 @@ def main(argv=None) -> int:
             if i in bad_idx:
                 skipped.append({"locator": f.get("locator"), "reason": "校验未通过"})
                 continue
-            ev = [{"kind": e["kind"], "content": e["content"]} for e in f["evidence"]]
+            ev = [dict(e) for e in f["evidence"]]
             rec = brain.post_finding(
                 seat_id=args.seat,
                 dimension=f["dimension"],
