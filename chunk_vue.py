@@ -5,8 +5,10 @@
     manifest 输出的是 **.vue 坐标**：start_line / end_line 指 .vue 文件的行，
     body 是 .vue 里逐字复制的那几行，V11 能拿 quote 回 .vue 比对。
     做法是构造一个「虚拟源」：script 内容之前垫上与被跳过的 .vue 行数
-    等量的注释行，让块文件里的行号与 .vue 行号处处对齐——前导区是这样，
-    body 的 body_start 也自然落在 .vue 坐标上。平移只在这一处发生，
+    等量的空行，让块文件里的行号与 .vue 行号处处对齐——前导区是这样，
+    body 的 body_start 也自然落在 .vue 坐标上。空行不是代码，不向审查者
+    注入可报告的占位注释（2026-12-31 真 OCR 全链路抓到过这类伪 finding）。
+    平移只在这一处发生，
     collect / merge / build 全部复用 chunk_js / chunk_ts，不在分支里各加。
 
 v1 范围（显式，不静默）
@@ -38,7 +40,7 @@ import chunk_js
 import chunk_ts
 
 CHUNKER_NAME = "chunk_vue"
-CHUNKER_VERSION = "0.1.0"
+CHUNKER_VERSION = "0.2.0"
 MANIFEST_SCHEMA = "chunk-manifest/2"
 LANGUAGE_NAME = "vue"
 DEFAULT_MAX_LINES = chunk_js.DEFAULT_MAX_LINES
@@ -189,8 +191,9 @@ def main(argv=None) -> int:
     # 虚拟源 = 等量填充注释行 + script 行：虚拟行号 == .vue 行号。
     # items 与 pre_end 在这里一次性平移，下游 build/merge 不感知 .vue。
     off = block.first_line - 1
-    pad = [f"// <vue> 前置内容（template 等）占位，第 {i + 1} 行"
-           for i in range(off)]
+    # 空行只负责占位对齐，不是代码，不给 OCR 制造「无意义的注释」这种伪 finding。
+    # 这些行不是源码副本，manifest 明记 synthetic_preamble_lines，适配器不往它们身上附 uri。
+    pad = [""] * off
     vlines = pad + script_lines
     vitems = [(s + off, e + off, label, cls) for (s, e, label, cls) in items]
     vpre_end = pre_end + off
@@ -255,7 +258,8 @@ def main(argv=None) -> int:
            "source": src.name, "source_lines": len(vue_lines),
            "language": LANGUAGE_NAME,
            "chunker": {"name": CHUNKER_NAME, "version": CHUNKER_VERSION},
-           "preamble_lines": vpre_end, "chunks": manifest,
+            "preamble_lines": vpre_end, "synthetic_preamble_lines": off,
+            "chunks": manifest,
            "failed": len(bad),
            "failed_detail": bad}
     if warnings:

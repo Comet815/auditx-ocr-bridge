@@ -429,6 +429,12 @@ def main() -> int:
                 check("V7 前导区与 .vue 行号 1:1 对齐",
                       "MARK_VUE_PRE" in cl[pre_line - 1],
                       f"块第 {pre_line} 行是 {cl[pre_line - 1][:40]!r}")
+                first_chunk = (vout / vman["chunks"][0]["file"]).read_text(
+                    encoding="utf-8").splitlines()
+                pad_n = vman.get("synthetic_preamble_lines")
+                check("V10 Vue 虚拟前导是空行，不注入占位注释",
+                      pad_n == 4 and all(not ln.strip() for ln in first_chunk[:pad_n]),
+                      f"pad={pad_n} head={first_chunk[:4]!r}")
         vsyms = js_symbols.collect_js_symbols(vsrc)
     check("V8 .vue 符号抽 script 内容",
           {"CONF", "load", "helper", "ref"} <= vsyms,
